@@ -1425,7 +1425,7 @@ impl eframe::App for Rustify {
         self.handle_events();
         self.maybe_poll_playback();
 
-        if !ctx.wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Space)) {
+        if !ctx.egui_wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Space)) {
             if self.profile.is_some() {
                 self.toggle_play();
             }
