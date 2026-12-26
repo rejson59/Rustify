@@ -6,9 +6,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{
-    self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke,
-};
+use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke};
 
 use crate::config::{self, Config};
 use crate::demo;
@@ -18,9 +16,7 @@ use crate::spotify::models::{format_duration, Track};
 use crate::spotify::Spotify;
 use crate::state::{Home, Library, LibraryFilter, Nav, Player, Repeat, Search, Toast, View};
 use crate::ui::theme;
-use crate::ui::views::{
-    album, artist, home, library, login, now_playing, playlist, search,
-};
+use crate::ui::views::{album, artist, home, library, login, now_playing, playlist, search};
 use crate::ui::widgets::{self, Icon};
 
 const SIDEBAR_WIDTH: f32 = 316.0;
@@ -218,6 +214,8 @@ impl Rustify {
         self.library.loading_albums = false;
         self.library.loading_artists = false;
         self.library.liked = Some(demo::liked_songs());
+        self.library.albums = demo::saved_albums();
+        self.library.artists = demo::artists();
         self.home.recent = demo::recently_played();
         self.home.loaded = true;
         self.devices = demo::devices();
@@ -229,6 +227,24 @@ impl Rustify {
         for summary in demo::playlists() {
             if let Some(detail) = demo::playlist(&summary.id) {
                 self.library.details.insert(summary.id.clone(), detail);
+            }
+        }
+
+        for album in demo::albums() {
+            if let Some(id) = album.id.clone() {
+                self.library.album_details.insert(id, album);
+            }
+        }
+
+        for artist in demo::artists() {
+            if let Some(id) = artist.id.clone() {
+                self.library
+                    .artist_top_tracks
+                    .insert(id.clone(), demo::artist_top_tracks(&id));
+                self.library
+                    .artist_albums
+                    .insert(id.clone(), demo::artist_albums(&id));
+                self.library.artist_details.insert(id, artist);
             }
         }
 
@@ -501,7 +517,13 @@ impl Rustify {
     }
 
     fn ensure_album(&mut self, id: &str) {
-        if self.demo || self.library.album_details.contains_key(id) || id.is_empty() {
+        if id.is_empty() || self.library.album_details.contains_key(id) {
+            return;
+        }
+        if self.demo {
+            if let Some(album) = demo::album(id) {
+                self.library.album_details.insert(id.to_string(), album);
+            }
             return;
         }
         let Some(spotify) = self.spotify.clone() else {
@@ -515,7 +537,19 @@ impl Rustify {
     }
 
     fn ensure_artist(&mut self, id: &str) {
-        if self.demo || id.is_empty() {
+        if id.is_empty() {
+            return;
+        }
+        if self.demo {
+            if let Some(artist) = demo::artist(id) {
+                self.library
+                    .artist_top_tracks
+                    .insert(id.to_string(), demo::artist_top_tracks(id));
+                self.library
+                    .artist_albums
+                    .insert(id.to_string(), demo::artist_albums(id));
+                self.library.artist_details.insert(id.to_string(), artist);
+            }
             return;
         }
         let Some(spotify) = self.spotify.clone() else {
@@ -543,10 +577,11 @@ impl Rustify {
 
         if !self.library.artist_albums.contains_key(id) {
             let wanted = id.to_string();
-            self.net.spawn(move |_| match spotify.artist_albums(&wanted) {
-                Ok(albums) => Some(Event::ArtistAlbums(wanted, albums)),
-                Err(_) => None,
-            });
+            self.net
+                .spawn(move |_| match spotify.artist_albums(&wanted) {
+                    Ok(albums) => Some(Event::ArtistAlbums(wanted, albums)),
+                    Err(_) => None,
+                });
         }
     }
 
@@ -867,7 +902,10 @@ impl Rustify {
         match self.library.liked.as_mut() {
             Some(liked) => {
                 if now_saved {
-                    if !liked.iter().any(|item| item.id.as_deref() == Some(id.as_str())) {
+                    if !liked
+                        .iter()
+                        .any(|item| item.id.as_deref() == Some(id.as_str()))
+                    {
                         liked.insert(0, track.clone());
                     }
                 } else {
@@ -1125,12 +1163,20 @@ impl Rustify {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Twoja biblioteka")
-                    .size(15.0)
-                    .strong()
-                    .color(theme::TEXT),
-            );
+            if ui
+                .add(
+                    egui::Button::new(
+                        RichText::new("Twoja biblioteka")
+                            .size(15.0)
+                            .strong()
+                            .color(theme::TEXT),
+                    )
+                    .frame(false),
+                )
+                .clicked()
+            {
+                self.navigate(View::Library);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::icon_button(ui, Icon::Plus, 24.0, theme::TEXT_MUTED, "Odśwież")
                     .clicked()
@@ -1167,96 +1213,96 @@ impl Rustify {
         egui::ScrollArea::vertical()
             .max_height(rows_height)
             .auto_shrink([false, false])
-            .show(ui, |ui| {
-                match self.library.filter {
-                    LibraryFilter::Playlists => {
-                        let liked_selected = matches!(current, View::Liked);
-                        let liked_count = self
-                            .library
-                            .liked
-                            .as_ref()
-                            .map(|tracks| tracks.len())
-                            .unwrap_or(0);
+            .show(ui, |ui| match self.library.filter {
+                LibraryFilter::Playlists => {
+                    let liked_selected = matches!(current, View::Liked);
+                    let liked_count = self
+                        .library
+                        .liked
+                        .as_ref()
+                        .map(|tracks| tracks.len())
+                        .unwrap_or(0);
+                    if widgets::library_item(
+                        ui,
+                        "Polubione utwory",
+                        &format!("Playlista • {liked_count} utworów"),
+                        None,
+                        "Polubione utwory",
+                        false,
+                        liked_selected,
+                    )
+                    .clicked()
+                    {
+                        navigate = Some(View::Liked);
+                    }
+
+                    for playlist in &self.library.playlists {
+                        let selected = current.is_playlist(&playlist.id);
                         if widgets::library_item(
                             ui,
-                            "Polubione utwory",
-                            &format!("Playlista • {liked_count} utworów"),
-                            None,
-                            "Polubione utwory",
+                            &playlist.name,
+                            &format!("Playlista • {}", playlist.owner.name()),
+                            playlist.art().as_deref(),
+                            &playlist.name,
                             false,
-                            liked_selected,
+                            selected,
                         )
                         .clicked()
                         {
-                            navigate = Some(View::Liked);
-                        }
-
-                        for playlist in &self.library.playlists {
-                            let selected = current.is_playlist(&playlist.id);
-                            if widgets::library_item(
-                                ui,
-                                &playlist.name,
-                                &format!("Playlista • {}", playlist.owner.name()),
-                                playlist.art().as_deref(),
-                                &playlist.name,
-                                false,
-                                selected,
-                            )
-                            .clicked()
-                            {
-                                navigate = Some(View::Playlist(playlist.id.clone()));
-                            }
-                        }
-
-                        if self.library.playlists.is_empty() && self.library.loading_playlists {
-                            widgets::loading_rows(ui, 4);
+                            navigate = Some(View::Playlist(playlist.id.clone()));
                         }
                     }
-                    LibraryFilter::Albums => {
-                        for album in &self.library.albums {
-                            let selected = matches!(&current, View::Album(id) if Some(id) == album.id.as_ref());
-                            if widgets::library_item(
-                                ui,
-                                &album.name,
-                                &format!("Album • {}", album.artists_line()),
-                                album.art().as_deref(),
-                                &album.name,
-                                false,
-                                selected,
-                            )
-                            .clicked()
-                            {
-                                if let Some(id) = &album.id {
-                                    navigate = Some(View::Album(id.clone()));
-                                }
+
+                    if self.library.playlists.is_empty() && self.library.loading_playlists {
+                        widgets::loading_rows(ui, 4);
+                    }
+                }
+                LibraryFilter::Albums => {
+                    for album in &self.library.albums {
+                        let selected =
+                            matches!(&current, View::Album(id) if Some(id) == album.id.as_ref());
+                        if widgets::library_item(
+                            ui,
+                            &album.name,
+                            &format!("Album • {}", album.artists_line()),
+                            album.art().as_deref(),
+                            &album.name,
+                            false,
+                            selected,
+                        )
+                        .clicked()
+                        {
+                            if let Some(id) = &album.id {
+                                navigate = Some(View::Album(id.clone()));
                             }
-                        }
-                        if self.library.albums.is_empty() {
-                            widgets::loading_rows(ui, 3);
                         }
                     }
-                    LibraryFilter::Artists => {
-                        for artist in &self.library.artists {
-                            let selected = matches!(&current, View::Artist(id) if Some(id) == artist.id.as_ref());
-                            if widgets::library_item(
-                                ui,
-                                &artist.name,
-                                "Artysta",
-                                artist.art().as_deref(),
-                                &artist.name,
-                                true,
-                                selected,
-                            )
-                            .clicked()
-                            {
-                                if let Some(id) = &artist.id {
-                                    navigate = Some(View::Artist(id.clone()));
-                                }
+                    if self.library.albums.is_empty() {
+                        widgets::loading_rows(ui, 3);
+                    }
+                }
+                LibraryFilter::Artists => {
+                    for artist in &self.library.artists {
+                        let selected =
+                            matches!(&current, View::Artist(id) if Some(id) == artist.id.as_ref());
+                        if widgets::library_item(
+                            ui,
+                            &artist.name,
+                            "Artysta",
+                            artist.art().as_deref(),
+                            &artist.name,
+                            true,
+                            selected,
+                        )
+                        .clicked()
+                        {
+                            if let Some(id) = &artist.id {
+                                navigate = Some(View::Artist(id.clone()));
                             }
                         }
-                        if self.library.artists.is_empty() {
-                            widgets::loading_rows(ui, 3);
-                        }
+                    }
+                    if self.library.artists.is_empty() {
+                        widgets::loading_rows(ui, 3);
                     }
                 }
             });
@@ -1279,11 +1325,7 @@ impl Rustify {
                     .library
                     .playlist(id)
                     .and_then(|playlist| playlist.art())
-                    .or_else(|| {
-                        self.library
-                            .summary(id)
-                            .and_then(|playlist| playlist.art())
-                    });
+                    .or_else(|| self.library.summary(id).and_then(|playlist| playlist.art()));
                 let seed = self
                     .library
                     .playlist(id)
@@ -1293,10 +1335,7 @@ impl Rustify {
                 Some(self.hero_color(art, &seed))
             }
             View::Album(id) => {
-                let art = self
-                    .library
-                    .album(id)
-                    .and_then(|album| album.art());
+                let art = self.library.album(id).and_then(|album| album.art());
                 let seed = self
                     .library
                     .album(id)
@@ -1796,7 +1835,11 @@ impl Rustify {
                     Icon::Heart
                 },
                 26.0,
-                if liked { theme::GREEN } else { theme::TEXT_MUTED },
+                if liked {
+                    theme::GREEN
+                } else {
+                    theme::TEXT_MUTED
+                },
                 if liked {
                     "Usuń z polubionych"
                 } else {
@@ -1810,11 +1853,7 @@ impl Rustify {
         });
 
         if open_album {
-            if let Some(id) = track
-                .album
-                .as_ref()
-                .and_then(|album| album.id.clone())
-            {
+            if let Some(id) = track.album.as_ref().and_then(|album| album.id.clone()) {
                 self.open_album(id);
             }
         }
@@ -2145,6 +2184,7 @@ impl Rustify {
         }
     }
 
+    #[allow(deprecated)]
     fn toasts(&mut self, ctx: &egui::Context) {
         self.toasts.retain(|toast| toast.age() < 6.0);
         if self.toasts.is_empty() {
@@ -2209,7 +2249,8 @@ impl eframe::App for Rustify {
         self.handle_events();
         self.maybe_poll_playback();
 
-        if !ctx.egui_wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Space))
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input(|input| input.key_pressed(egui::Key::Space))
         {
             if self.profile.is_some() {
                 self.toggle_play();

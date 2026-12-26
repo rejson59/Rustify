@@ -27,11 +27,7 @@ pub fn dominant(bytes: &[u8]) -> Option<Color32> {
             if pixel[3] < 8 {
                 continue;
             }
-            let rgb = [
-                pixel[0] as f64,
-                pixel[1] as f64,
-                pixel[2] as f64,
-            ];
+            let rgb = [pixel[0] as f64, pixel[1] as f64, pixel[2] as f64];
             let max = rgb[0].max(rgb[1]).max(rgb[2]);
             let min = rgb[0].min(rgb[1]).min(rgb[2]);
             let brightness = max / 255.0;

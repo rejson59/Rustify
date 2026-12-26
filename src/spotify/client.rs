@@ -185,15 +185,16 @@ impl Spotify {
 
     pub fn saved_albums(&self) -> ApiResult<Vec<Album>> {
         let page: Page<SavedAlbum> = self.get("/me/albums?limit=50")?;
-        Ok(page.items.into_iter().filter_map(|saved| saved.album).collect())
+        Ok(page
+            .items
+            .into_iter()
+            .filter_map(|saved| saved.album)
+            .collect())
     }
 
     pub fn followed_artists(&self) -> ApiResult<Vec<Artist>> {
         let followed: FollowedArtists = self.get("/me/following?type=artist&limit=50")?;
-        Ok(followed
-            .artists
-            .map(|page| page.items)
-            .unwrap_or_default())
+        Ok(followed.artists.map(|page| page.items).unwrap_or_default())
     }
 
     // -------------------------------------------------------------- playback

@@ -158,9 +158,7 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
 
         if let Some(track_action) = widgets::track_table(ui, &shown, &table) {
             action = Some(match track_action {
-                TrackAction::Play(index) => {
-                    SearchAction::PlayTrack(Box::new(shown[index].clone()))
-                }
+                TrackAction::Play(index) => SearchAction::PlayTrack(Box::new(shown[index].clone())),
                 TrackAction::ToggleLike(index) => {
                     SearchAction::ToggleLike(Box::new(shown[index].clone()))
                 }

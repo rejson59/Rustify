@@ -1041,19 +1041,14 @@ pub fn track_table_header(ui: &mut Ui, table: &TrackTable<'_>) {
     divider(ui);
 }
 
-pub fn track_table(
-    ui: &mut Ui,
-    tracks: &[Track],
-    table: &TrackTable<'_>,
-) -> Option<TrackAction> {
+pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Option<TrackAction> {
     let mut action: Option<TrackAction> = None;
     let width = ui.available_width();
     let row_height = if table.dense { 44.0 } else { 52.0 };
     let art_size = if table.dense { 36.0 } else { 40.0 };
 
     for (index, track) in tracks.iter().enumerate() {
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
         let hovered = response.hovered();
         let is_current = table
             .current
@@ -1140,7 +1135,7 @@ pub fn track_table(
         );
         let more_response = ui.interact(
             more_rect,
-            ui.id().with(("track-more", index)),
+            ui.scope_id().with(("track-more", index)),
             Sense::click(),
         );
         if hovered || more_response.hovered() {
@@ -1159,7 +1154,7 @@ pub fn track_table(
         );
         let like_response = ui.interact(
             like_rect,
-            ui.id().with(("track-like", index)),
+            ui.scope_id().with(("track-like", index)),
             Sense::click(),
         );
         if is_liked || hovered || like_response.hovered() {
@@ -1171,7 +1166,11 @@ pub fn track_table(
                 } else {
                     Icon::Heart
                 },
-                if is_liked { theme::GREEN } else { theme::TEXT_MUTED },
+                if is_liked {
+                    theme::GREEN
+                } else {
+                    theme::TEXT_MUTED
+                },
             );
         }
         right -= 34.0;
@@ -1213,7 +1212,11 @@ pub fn track_table(
         }
 
         let text_width = (right - title_left).max(80.0);
-        let title_color = if is_current { theme::GREEN } else { theme::TEXT };
+        let title_color = if is_current {
+            theme::GREEN
+        } else {
+            theme::TEXT
+        };
         paint_text(
             ui.painter(),
             Pos2::new(title_left, rect.center().y - 9.0),
@@ -1275,7 +1278,6 @@ pub fn track_table(
 
         let _ = egui::Popup::menu(&more_response).show(|ui| menu(ui, &mut action));
         let _ = response.context_menu(|ui| menu(ui, &mut action));
-
     }
 
     action
@@ -1486,7 +1488,11 @@ pub fn icon_text_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
     let width = 34.0 + label.chars().count() as f32 * 7.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
     let hovered = response.hovered();
-    let color = if hovered { theme::TEXT } else { theme::TEXT_MUTED };
+    let color = if hovered {
+        theme::TEXT
+    } else {
+        theme::TEXT_MUTED
+    };
     paint_icon(
         ui.painter(),
         Rect::from_center_size(
@@ -1618,7 +1624,12 @@ pub fn hero(ui: &mut Ui, data: &Hero<'_>) {
     painter.galley(Pos2::new(text_left, y), kind.clone(), theme::TEXT);
     y += kind.size().y + 6.0;
 
-    let title = painter.layout(data.title.to_owned(), theme::font(38.0), theme::TEXT, max_width);
+    let title = painter.layout(
+        data.title.to_owned(),
+        theme::font(38.0),
+        theme::TEXT,
+        max_width,
+    );
     let title_height = title.size().y.min(100.0);
     painter.galley(Pos2::new(text_left, y), title, theme::TEXT);
     y += title_height + 10.0;
@@ -1655,7 +1666,13 @@ pub fn browse_tile(ui: &mut Ui, label: &str, seed: &str, width: f32) -> Response
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
 
     let (top, bottom) = crate::demo::cover_colors(seed);
-    gradient_round_rect(ui.painter(), rect, 8.0, theme::mix(top, theme::TEXT, 0.12), bottom);
+    gradient_round_rect(
+        ui.painter(),
+        rect,
+        8.0,
+        theme::mix(top, theme::TEXT, 0.12),
+        bottom,
+    );
 
     paint_text(
         ui.painter(),
@@ -1715,7 +1732,11 @@ pub fn queue_row(ui: &mut Ui, track: &Track, is_current: bool) -> Response {
         Align2::LEFT_CENTER,
         &track.name,
         theme::font(13.0),
-        if is_current { theme::GREEN } else { theme::TEXT },
+        if is_current {
+            theme::GREEN
+        } else {
+            theme::TEXT
+        },
         max_width,
     );
     paint_text(

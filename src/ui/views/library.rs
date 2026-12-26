@@ -86,10 +86,7 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
                     let card = widgets::card(
                         ui,
                         &playlist.name,
-                        &format!(
-                            "Playlista • {}",
-                            playlist.owner.name()
-                        ),
+                        &format!("Playlista • {}", playlist.owner.name()),
                         playlist.art().as_deref(),
                         &playlist.name,
                         168.0,
@@ -158,7 +155,10 @@ fn liked_tile(ui: &mut egui::Ui, count: usize) -> Option<LibraryAction> {
         },
     );
 
-    let art_rect = egui::Rect::from_min_size(tile_rect.min + egui::vec2(12.0, 12.0), egui::vec2(144.0, 144.0));
+    let art_rect = egui::Rect::from_min_size(
+        tile_rect.min + egui::vec2(12.0, 12.0),
+        egui::vec2(144.0, 144.0),
+    );
     widgets::paint_cover(
         ui.painter(),
         art_rect,

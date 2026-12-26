@@ -61,8 +61,14 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
             action = Some(AlbumAction::PlayAll);
         }
         ui.add_space(6.0);
-        if widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Dodaj do biblioteki")
-            .clicked()
+        if widgets::icon_button(
+            ui,
+            Icon::Plus,
+            34.0,
+            theme::TEXT_MUTED,
+            "Dodaj do biblioteki",
+        )
+        .clicked()
         {
             action = Some(AlbumAction::PlayAll);
         }

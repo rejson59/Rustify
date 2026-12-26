@@ -86,11 +86,7 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
                 )
                 .clicked()
             {
-                if let Some(id) = track
-                    .artists
-                    .first()
-                    .and_then(|artist| artist.id.clone())
-                {
+                if let Some(id) = track.artists.first().and_then(|artist| artist.id.clone()) {
                     action = Some(NowPlayingAction::OpenArtist(id));
                 }
             }
@@ -152,15 +148,9 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
                         let followers = artist
                             .followers
                             .as_ref()
-                            .map(|followers| {
-                                format!("{} obserwujących", followers.total)
-                            })
+                            .map(|followers| format!("{} obserwujących", followers.total))
                             .unwrap_or_else(|| artist.genres_line());
-                        ui.label(
-                            RichText::new(followers)
-                                .size(11.0)
-                                .color(theme::TEXT_MUTED),
-                        );
+                        ui.label(RichText::new(followers).size(11.0).color(theme::TEXT_MUTED));
                         if ui
                             .add(
                                 egui::Button::new(

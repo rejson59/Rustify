@@ -47,7 +47,7 @@ pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
             kind: "Artysta",
             title: &data.artist.name,
             description: None,
-            meta,
+            meta: meta.clone(),
             art: data.artist.art().as_deref(),
             seed: &data.artist.name,
             circular: true,
@@ -157,11 +157,7 @@ pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
                             .strong()
                             .color(theme::TEXT),
                     );
-                    ui.label(
-                        RichText::new(&meta)
-                            .size(11.5)
-                            .color(theme::TEXT_MUTED),
-                    );
+                    ui.label(RichText::new(&meta).size(11.5).color(theme::TEXT_MUTED));
                 });
             });
         });

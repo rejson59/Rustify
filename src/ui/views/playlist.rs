@@ -70,13 +70,25 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
         if widgets::icon_button(ui, Icon::Shuffle, 40.0, theme::TEXT_MUTED, "Losowo").clicked() {
             action = Some(PlaylistAction::PlayRandom);
         }
-        if widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Dodaj do biblioteki")
-            .clicked()
+        if widgets::icon_button(
+            ui,
+            Icon::Plus,
+            34.0,
+            theme::TEXT_MUTED,
+            "Dodaj do biblioteki",
+        )
+        .clicked()
         {
             action = Some(PlaylistAction::PlayAll);
         }
-        if widgets::icon_button(ui, Icon::External, 34.0, theme::TEXT_MUTED, "Otwórz w Spotify")
-            .clicked()
+        if widgets::icon_button(
+            ui,
+            Icon::External,
+            34.0,
+            theme::TEXT_MUTED,
+            "Otwórz w Spotify",
+        )
+        .clicked()
         {
             action = Some(PlaylistAction::PlayAll);
         }
@@ -151,7 +163,9 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
 }
 
 /// Build a playlist-shaped struct for the "Liked songs" view.
-pub fn liked_playlist(tracks: Vec<crate::spotify::models::Track>) -> crate::spotify::models::Playlist {
+pub fn liked_playlist(
+    tracks: Vec<crate::spotify::models::Track>,
+) -> crate::spotify::models::Playlist {
     use crate::spotify::models::{Owner, Playlist, PlaylistTrack, PlaylistTracks};
     let items = tracks
         .into_iter()

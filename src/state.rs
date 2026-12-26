@@ -288,23 +288,14 @@ impl Library {
     pub fn liked_ids(&self) -> std::collections::HashSet<String> {
         self.liked
             .as_ref()
-            .map(|tracks| {
-                tracks
-                    .iter()
-                    .filter_map(|track| track.id.clone())
-                    .collect()
-            })
+            .map(|tracks| tracks.iter().filter_map(|track| track.id.clone()).collect())
             .unwrap_or_default()
     }
 
     pub fn is_track_liked(&self, id: &str) -> bool {
         self.liked
             .as_ref()
-            .map(|tracks| {
-                tracks
-                    .iter()
-                    .any(|track| track.id.as_deref() == Some(id))
-            })
+            .map(|tracks| tracks.iter().any(|track| track.id.as_deref() == Some(id)))
             .unwrap_or(false)
     }
 }

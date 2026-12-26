@@ -102,27 +102,155 @@ pub fn track(index: usize) -> Track {
         id: Some(format!("demo-{index}")),
         name: name.to_string(),
         duration_ms: seconds * 1000,
-        artists: vec![Artist {
-            id: Some(format!("demo-artist-{}", slug(artist_name))),
-            name: artist_name.to_string(),
-            images: Vec::new(),
-            genres: Vec::new(),
-        }],
-        album: Some(Album {
-            id: Some(format!("demo-album-{}", slug(album_name))),
-            name: album_name.to_string(),
-            images: Vec::new(),
-            artists: Vec::new(),
-            release_date: Some("2024".to_string()),
-            total_tracks: Some(8),
-            album_type: Some("album".to_string()),
-            uri: format!("spotify:album:demo-{}", slug(album_name)),
-        }),
+        artists: vec![artist_meta(artist_name)],
+        album: Some(album_meta(album_name, artist_name)),
         track_number: (index % 8 + 1) as u32,
         uri: track_uri(index),
         explicit: false,
         is_playable: Some(true),
     }
+}
+
+fn hash_of(value: &str) -> u32 {
+    let mut hash: u32 = 2166136261;
+    for byte in value.bytes() {
+        hash ^= byte as u32;
+        hash = hash.wrapping_mul(16777619);
+    }
+    hash
+}
+
+fn genres_of(name: &str) -> Vec<String> {
+    let all = [
+        "indie",
+        "lo-fi",
+        "alternative",
+        "polish indie",
+        "dream pop",
+        "ambient",
+        "synthwave",
+    ];
+    let hash = hash_of(name) as usize;
+    vec![
+        all[hash % all.len()].to_string(),
+        all[(hash / 7) % all.len()].to_string(),
+    ]
+}
+
+fn artist_meta(name: &str) -> Artist {
+    let hash = hash_of(name);
+    Artist {
+        id: Some(format!("demo-artist-{}", slug(name))),
+        name: name.to_string(),
+        images: Vec::new(),
+        genres: genres_of(name),
+        followers: Some(Followers {
+            total: 12_000 + (hash % 900_000) as u64,
+        }),
+        popularity: Some(38 + (hash % 60) as u32),
+        uri: format!("spotify:artist:demo-{}", slug(name)),
+    }
+}
+
+fn album_meta(name: &str, artist_name: &str) -> Album {
+    let hash = hash_of(name);
+    let year = 2018 + (hash % 7);
+    Album {
+        id: Some(format!("demo-album-{}", slug(name))),
+        name: name.to_string(),
+        images: Vec::new(),
+        artists: vec![artist_meta(artist_name)],
+        release_date: Some(year.to_string()),
+        total_tracks: Some(catalog_tracks(name).len() as u32),
+        album_type: Some("album".to_string()),
+        uri: format!("spotify:album:demo-{}", slug(name)),
+        tracks: None,
+        label: Some("Rustify Records".to_string()),
+        copyrights: vec![Copyright {
+            text: format!("℗ {year} Rustify Records"),
+        }],
+        genres: genres_of(name),
+    }
+}
+
+/// Indices of every catalog entry that belongs to `album`.
+fn catalog_tracks(album_name: &str) -> Vec<usize> {
+    CATALOG
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.2 == album_name)
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Every album in the demo catalog, with its track list filled in.
+pub fn albums() -> Vec<Album> {
+    let mut names: Vec<&str> = Vec::new();
+    for entry in CATALOG {
+        if !names.contains(&entry.2) {
+            names.push(entry.2);
+        }
+    }
+
+    names
+        .into_iter()
+        .map(|album_name| {
+            let artist = CATALOG
+                .iter()
+                .find(|entry| entry.2 == album_name)
+                .map(|entry| entry.1)
+                .unwrap_or("Rustify");
+            let indices = catalog_tracks(album_name);
+            let mut album = album_meta(album_name, artist);
+            album.total_tracks = Some(indices.len() as u32);
+            album.tracks = Some(Page {
+                total: Some(indices.len() as u32),
+                items: indices.into_iter().map(track).collect(),
+                next: None,
+            });
+            album
+        })
+        .collect()
+}
+
+/// Every artist in the demo catalog.
+pub fn artists() -> Vec<Artist> {
+    let mut names: Vec<&str> = Vec::new();
+    for entry in CATALOG {
+        if !names.contains(&entry.1) {
+            names.push(entry.1);
+        }
+    }
+    names.into_iter().map(artist_meta).collect()
+}
+
+pub fn album(id: &str) -> Option<Album> {
+    albums().into_iter().find(|album| album.id.as_deref() == Some(id))
+}
+
+pub fn artist(id: &str) -> Option<Artist> {
+    artists()
+        .into_iter()
+        .find(|artist| artist.id.as_deref() == Some(id))
+}
+
+pub fn artist_top_tracks(id: &str) -> Vec<Track> {
+    (0..CATALOG.len())
+        .map(track)
+        .filter(|item| item.artists.iter().any(|artist| artist.id.as_deref() == Some(id)))
+        .collect()
+}
+
+pub fn artist_albums(id: &str) -> Vec<Album> {
+    albums()
+        .into_iter()
+        .filter(|album| {
+            album
+                .artists
+                .iter()
+                .any(|artist| artist.id.as_deref() == Some(id))
+        })
+        .collect()
 }
 
 fn slug(value: &str) -> String {
@@ -207,6 +335,11 @@ pub fn playlist(id: &str) -> Option<Playlist> {
             .collect(),
     });
     Some(playlist)
+}
+
+/// Albums shown in "Twoja biblioteka" in demo mode.
+pub fn saved_albums() -> Vec<Album> {
+    albums()
 }
 
 pub fn liked_songs() -> Vec<Track> {
