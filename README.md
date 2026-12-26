@@ -170,9 +170,11 @@ cargo test
 cargo run -- --demo
 ```
 
-CI (GitHub Actions) na każdym pushu robi `cargo check` na Ubuntu, Windows i macOS, uruchamia
-testy, buduje binarkę release i sprawdza `cargo fmt --check`. `Cargo.lock` nie jest zacommitowany —
-powstaje przy pierwszym buildzie.
+CI (GitHub Actions) na każdym pushu robi `cargo check --all-targets` + `cargo test` na Ubuntu,
+buduje binarkę release i sprawdza `cargo fmt`. Przy pull requeście dochodzą osobne joby
+`check (windows)` i `check (macOS)` — macOS jest „informacyjny” (`continue-on-error`), bo pule
+runnerów Apple bywają zakorkowane i job potrafi czekać w kolejce kilkanaście minut.
+`Cargo.lock` nie jest zacommitowany — powstaje przy pierwszym buildzie.
 
 ## FAQ
 
