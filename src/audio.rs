@@ -57,7 +57,7 @@ mod imp {
     async fn run(spotify: Arc<Spotify>, net: Net) {
         let Some(mixer_fn) = mixer::find(None) else {
             net.send(Event::LocalDevice(Err(
-                "Brak miksera audio w tej kompilacji.".to_string()
+                "Brak miksera audio w tej kompilacji.".to_string(),
             )));
             return;
         };

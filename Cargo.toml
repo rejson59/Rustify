@@ -63,6 +63,12 @@ sha2 = "0.10"
 base64 = "0.22"
 rand = "0.8"
 
+# librespot 0.8.0 -> vergen-gitcl 1.0 -> vergen 9.1.0 broke its own build script
+# (rustyhorde/vergen#478). librespot's fix on `dev` is `vergen = "=9.0.6"`; when we
+# declare the same requirement, cargo unifies it with librespot's transitive one.
+[build-dependencies]
+vergen = "=9.0.6"
+
 [profile.release]
 opt-level = 3
 lto = "thin"
