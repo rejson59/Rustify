@@ -234,7 +234,7 @@ fn input(ui: &mut egui::Ui, value: &mut String, width: f32, hint: &str) {
         .show(ui, |ui| {
             ui.add(
                 egui::TextEdit::singleline(value)
-                    .frame(false)
+                    .frame(egui::Frame::NONE)
                     .hint_text(RichText::new(hint).size(12.5).color(Color32::from_gray(90)))
                     .desired_width(width),
             );

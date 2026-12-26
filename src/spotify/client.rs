@@ -103,11 +103,7 @@ impl Spotify {
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> ApiResult<T> {
         let token = self.access_token()?;
-        let response = self
-            .http
-            .get(Self::url(path))
-            .bearer_auth(&token)
-            .send()?;
+        let response = self.http.get(Self::url(path)).bearer_auth(&token).send()?;
         decode(response)
     }
 
@@ -287,15 +283,13 @@ fn decode<T: DeserializeOwned>(response: reqwest::blocking::Response) -> ApiResu
 }
 
 fn status_error(code: u16, body: &str) -> ApiError {
-    let spotify_message = serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|value| {
-            value
-                .get("error")
-                .and_then(|error| error.get("message"))
-                .and_then(|message| message.as_str())
-                .map(|message| message.to_string())
-        });
+    let spotify_message = serde_json::from_str::<Value>(body).ok().and_then(|value| {
+        value
+            .get("error")
+            .and_then(|error| error.get("message"))
+            .and_then(|message| message.as_str())
+            .map(|message| message.to_string())
+    });
 
     let message = match spotify_message {
         Some(message) => message,

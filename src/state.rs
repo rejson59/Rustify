@@ -39,10 +39,7 @@ impl Default for Nav {
 
 impl Nav {
     pub fn current(&self) -> View {
-        self.stack
-            .get(self.index)
-            .cloned()
-            .unwrap_or(View::Home)
+        self.stack.get(self.index).cloned().unwrap_or(View::Home)
     }
 
     pub fn open(&mut self, view: View) {

@@ -145,9 +145,11 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
     widgets::divider(ui);
     ui.add_space(14.0);
     ui.label(
-        RichText::new("Sterowanie odtwarzaniem działa na każdym urządzeniu Spotify na Twoim koncie.")
-            .size(11.5)
-            .color(theme::TEXT_FAINT),
+        RichText::new(
+            "Sterowanie odtwarzaniem działa na każdym urządzeniu Spotify na Twoim koncie.",
+        )
+        .size(11.5)
+        .color(theme::TEXT_FAINT),
     );
 
     action

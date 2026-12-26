@@ -51,7 +51,7 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                 ui.add_space(6.0);
                 ui.add(
                     egui::TextEdit::singleline(state.query)
-                        .frame(false)
+                        .frame(egui::Frame::NONE)
                         .hint_text(
                             RichText::new("Czego chcesz posłuchać?")
                                 .size(13.5)
@@ -64,8 +64,8 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         });
 
     let text_response = box_response.inner;
-    let submitted = text_response.lost_focus()
-        && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let submitted =
+        text_response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
 
     if submitted && !state.query.trim().is_empty() {
         action = Some(SearchAction::Submit(state.query.trim().to_string()));
@@ -140,7 +140,12 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                 let card = widgets::card(
                     ui,
                     &album.name,
-                    &album.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "),
+                    &album
+                        .artists
+                        .iter()
+                        .map(|a| a.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
                     album.art().as_deref(),
                     &album.name,
                     168.0,

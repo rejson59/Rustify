@@ -61,7 +61,10 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
                 theme::SURFACE
             },
         );
-        let art_rect = egui::Rect::from_min_size(tile_rect.min + egui::vec2(12.0, 12.0), egui::vec2(144.0, 144.0));
+        let art_rect = egui::Rect::from_min_size(
+            tile_rect.min + egui::vec2(12.0, 12.0),
+            egui::vec2(144.0, 144.0),
+        );
         widgets::paint_cover(
             ui.painter(),
             art_rect,
@@ -71,11 +74,8 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
             Some(ui),
         );
         let center = art_rect.center();
-        ui.painter().circle_filled(
-            center,
-            24.0,
-            theme::alpha(egui::Color32::BLACK, 0.45),
-        );
+        ui.painter()
+            .circle_filled(center, 24.0, theme::alpha(egui::Color32::BLACK, 0.45));
         widgets::paint_icon(
             ui.painter(),
             egui::Rect::from_center_size(center, egui::vec2(24.0, 24.0)),

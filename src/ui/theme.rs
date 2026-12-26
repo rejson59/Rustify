@@ -23,7 +23,7 @@ pub fn font(size: f32) -> egui::FontId {
 }
 
 pub fn install(ctx: &egui::Context) {
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
 
     style.spacing.item_spacing = egui::vec2(8.0, 8.0);
     style.spacing.button_padding = egui::vec2(12.0, 7.0);
@@ -70,10 +70,9 @@ pub fn install(ctx: &egui::Context) {
 
     style.visuals = visuals;
 
-    style.text_styles.insert(
-        egui::TextStyle::Heading,
-        egui::FontId::proportional(22.0),
-    );
+    style
+        .text_styles
+        .insert(egui::TextStyle::Heading, egui::FontId::proportional(22.0));
     style
         .text_styles
         .insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
@@ -83,19 +82,20 @@ pub fn install(ctx: &egui::Context) {
     style
         .text_styles
         .insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
-    style.text_styles.insert(
-        egui::TextStyle::Monospace,
-        egui::FontId::monospace(12.0),
-    );
+    style
+        .text_styles
+        .insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
 
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 }
 
 /// Linear interpolation between two colours (in sRGB space — good enough here).
 pub fn mix(from: Color32, to: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     let lerp = |a: u8, b: u8| -> u8 {
-        (a as f32 + (b as f32 - a as f32) * t).round().clamp(0.0, 255.0) as u8
+        (a as f32 + (b as f32 - a as f32) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
     };
     Color32::from_rgba_unmultiplied(
         lerp(from.r(), to.r()),

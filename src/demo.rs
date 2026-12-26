@@ -247,7 +247,9 @@ pub fn search(query: &str) -> SearchResults {
 
     let tracks: Vec<Track> = (0..CATALOG.len())
         .map(track)
-        .filter(|item| matches(&item.name) || matches(&item.artists_line()) || matches(&item.album_name()))
+        .filter(|item| {
+            matches(&item.name) || matches(&item.artists_line()) || matches(&item.album_name())
+        })
         .collect();
 
     let mut albums: Vec<Album> = Vec::new();

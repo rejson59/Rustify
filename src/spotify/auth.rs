@@ -261,7 +261,10 @@ fn handle_connection(mut stream: TcpStream) -> Option<String> {
     if let Some(error) = state_error {
         let body = page(
             "Logowanie anulowane",
-            &format!("Spotify zwróciło błąd: <code>{}</code>. Możesz wrócić do Rustify.", escape(&error)),
+            &format!(
+                "Spotify zwróciło błąd: <code>{}</code>. Możesz wrócić do Rustify.",
+                escape(&error)
+            ),
             false,
         );
         let _ = respond(&mut stream, 200, &body);

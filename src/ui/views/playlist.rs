@@ -99,9 +99,7 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
             action = Some(PlaylistAction::PlayAll);
         }
         ui.add_space(4.0);
-        if widgets::icon_button(ui, Icon::Shuffle, 40.0, theme::TEXT_MUTED, "Losowo")
-            .clicked()
-        {
+        if widgets::icon_button(ui, Icon::Shuffle, 40.0, theme::TEXT_MUTED, "Losowo").clicked() {
             action = Some(PlaylistAction::PlayRandom);
         }
         ui.add_space(4.0);

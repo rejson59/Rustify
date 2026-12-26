@@ -78,7 +78,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
         }
         Icon::Next => {
             painter.add(egui::Shape::convex_polygon(
-                vec![at(rect, 0.1, 0.12), at(rect, 0.68, 0.5), at(rect, 0.1, 0.88)],
+                vec![
+                    at(rect, 0.1, 0.12),
+                    at(rect, 0.68, 0.5),
+                    at(rect, 0.1, 0.88),
+                ],
                 color,
                 Stroke::NONE,
             ));
@@ -90,7 +94,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
         }
         Icon::Prev => {
             painter.add(egui::Shape::convex_polygon(
-                vec![at(rect, 0.9, 0.12), at(rect, 0.32, 0.5), at(rect, 0.9, 0.88)],
+                vec![
+                    at(rect, 0.9, 0.12),
+                    at(rect, 0.32, 0.5),
+                    at(rect, 0.9, 0.88),
+                ],
                 color,
                 Stroke::NONE,
             ));
@@ -190,11 +198,7 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
                 ));
             } else {
                 painter.add(egui::Shape::line(
-                    vec![
-                        at(rect, 0.1, 0.46),
-                        at(rect, 0.5, 0.1),
-                        at(rect, 0.9, 0.46),
-                    ],
+                    vec![at(rect, 0.1, 0.46), at(rect, 0.5, 0.1), at(rect, 0.9, 0.46)],
                     stroke,
                 ));
                 painter.rect_stroke(
@@ -233,7 +237,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
                 painter.circle_filled(at(rect, 0.32, 0.36), rect.width() * 0.22, color);
                 painter.circle_filled(at(rect, 0.68, 0.36), rect.width() * 0.22, color);
                 painter.add(egui::Shape::convex_polygon(
-                    vec![at(rect, 0.1, 0.42), at(rect, 0.9, 0.42), at(rect, 0.5, 0.92)],
+                    vec![
+                        at(rect, 0.1, 0.42),
+                        at(rect, 0.9, 0.42),
+                        at(rect, 0.5, 0.92),
+                    ],
                     color,
                     Stroke::NONE,
                 ));
@@ -249,7 +257,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
                     Stroke::new(line_width(rect, 0.09), color),
                 );
                 painter.add(egui::Shape::line(
-                    vec![at(rect, 0.13, 0.44), at(rect, 0.5, 0.9), at(rect, 0.87, 0.44)],
+                    vec![
+                        at(rect, 0.13, 0.44),
+                        at(rect, 0.5, 0.9),
+                        at(rect, 0.87, 0.44),
+                    ],
                     Stroke::new(line_width(rect, 0.09), color),
                 ));
             }
@@ -350,7 +362,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
                 stroke,
             ));
             painter.add(egui::Shape::line(
-                vec![at(rect, 0.62, 0.12), at(rect, 0.88, 0.12), at(rect, 0.88, 0.38)],
+                vec![
+                    at(rect, 0.62, 0.12),
+                    at(rect, 0.88, 0.12),
+                    at(rect, 0.88, 0.38),
+                ],
                 stroke,
             ));
         }
@@ -378,7 +394,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
         }
         Icon::Check => {
             painter.add(egui::Shape::line(
-                vec![at(rect, 0.16, 0.52), at(rect, 0.42, 0.78), at(rect, 0.86, 0.22)],
+                vec![
+                    at(rect, 0.16, 0.52),
+                    at(rect, 0.42, 0.78),
+                    at(rect, 0.86, 0.22),
+                ],
                 Stroke::new(line_width(rect, 0.12), color),
             ));
         }
@@ -577,7 +597,9 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, color: Color32, tooltip: 
         icon,
         if hovered { theme::TEXT } else { color },
     );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tooltip)
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
 }
 
 pub fn transport_button(ui: &mut Ui, icon: Icon, size: f32, color: Color32) -> Response {
@@ -602,8 +624,11 @@ pub fn play_fab(ui: &mut Ui, playing: bool, size: f32) -> Response {
         theme::GREEN
     };
     let center = rect.center();
-    ui.painter()
-        .circle_filled(center + Vec2::new(0.0, 2.0), size * 0.5, Color32::from_black_alpha(90));
+    ui.painter().circle_filled(
+        center + Vec2::new(0.0, 2.0),
+        size * 0.5,
+        Color32::from_black_alpha(90),
+    );
     ui.painter().circle_filled(center, size * 0.5, color);
     paint_icon(
         ui.painter(),
@@ -615,12 +640,18 @@ pub fn play_fab(ui: &mut Ui, playing: bool, size: f32) -> Response {
 }
 
 pub fn pill(ui: &mut Ui, label: &str, active: bool) -> Response {
-    let text = egui::RichText::new(label)
-        .size(12.5)
-        .color(if active { Color32::BLACK } else { theme::TEXT });
+    let text = egui::RichText::new(label).size(12.5).color(if active {
+        Color32::BLACK
+    } else {
+        theme::TEXT
+    });
     ui.add(
         egui::Button::new(text)
-            .fill(if active { theme::TEXT } else { theme::SURFACE_2 })
+            .fill(if active {
+                theme::TEXT
+            } else {
+                theme::SURFACE_2
+            })
             .stroke(Stroke::NONE)
             .corner_radius(CornerRadius::same(99))
             .min_size(Vec2::new(0.0, 30.0)),
@@ -687,13 +718,20 @@ pub fn nav_item(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> Respons
         ui.painter().rect_filled(
             rect,
             CornerRadius::same(6),
-            if selected { theme::SURFACE_2 } else { theme::SURFACE },
+            if selected {
+                theme::SURFACE_2
+            } else {
+                theme::SURFACE
+            },
         );
     }
 
     paint_icon(
         ui.painter(),
-        Rect::from_min_size(Pos2::new(rect.left() + 14.0, rect.center().y - 9.0), Vec2::splat(18.0)),
+        Rect::from_min_size(
+            Pos2::new(rect.left() + 14.0, rect.center().y - 9.0),
+            Vec2::splat(18.0),
+        ),
         icon,
         if selected || hovered {
             theme::TEXT
@@ -708,7 +746,11 @@ pub fn nav_item(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> Respons
         Align2::LEFT_CENTER,
         label,
         theme::font(14.0),
-        if selected { theme::TEXT } else { theme::TEXT_MUTED },
+        if selected {
+            theme::TEXT
+        } else {
+            theme::TEXT_MUTED
+        },
         rect.width() - 54.0,
     );
 
@@ -732,7 +774,11 @@ pub fn sidebar_row(
         ui.painter().rect_filled(
             rect,
             CornerRadius::same(6),
-            if selected { theme::SURFACE_2 } else { theme::SURFACE },
+            if selected {
+                theme::SURFACE_2
+            } else {
+                theme::SURFACE
+            },
         );
     }
 
@@ -793,7 +839,11 @@ pub fn card(
     ui.painter().rect_filled(
         rect,
         CornerRadius::same(8),
-        if hovered { theme::SURFACE_2 } else { theme::SURFACE },
+        if hovered {
+            theme::SURFACE_2
+        } else {
+            theme::SURFACE
+        },
     );
 
     let art_rect = Rect::from_min_size(rect.min + Vec2::splat(12.0), Vec2::splat(art_size));
@@ -872,8 +922,7 @@ pub fn track_list(
     let row_height = 52.0;
 
     for (index, track) in tracks.iter().enumerate() {
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
         let hovered = response.hovered();
         let is_current = current
             .map(|id| track.id.as_deref() == Some(id))
@@ -924,7 +973,14 @@ pub fn track_list(
             Pos2::new(rect.left() + number_width + 16.0, center_y - art_size / 2.0),
             Vec2::splat(art_size),
         );
-        paint_cover(painter, art_rect, track.art().as_deref(), &track.name, 4.0, Some(ui));
+        paint_cover(
+            painter,
+            art_rect,
+            track.art().as_deref(),
+            &track.name,
+            4.0,
+            Some(ui),
+        );
 
         let text_left = art_rect.right() + 12.0;
         let album_width = if show_album && width > 700.0 {
@@ -932,9 +988,13 @@ pub fn track_list(
         } else {
             0.0
         };
-        let text_width = (rect.right() - duration_width - 16.0 - text_left - album_width - 16.0)
-            .max(60.0);
-        let title_color = if is_current { theme::GREEN } else { theme::TEXT };
+        let text_width =
+            (rect.right() - duration_width - 16.0 - text_left - album_width - 16.0).max(60.0);
+        let title_color = if is_current {
+            theme::GREEN
+        } else {
+            theme::TEXT
+        };
 
         paint_text(
             painter,
@@ -1005,8 +1065,11 @@ pub fn progress_bar(
     let height = if active { 5.0 } else { 4.0 };
     let bar = Rect::from_center_size(rect.center(), Vec2::new(width, height));
 
-    ui.painter()
-        .rect_filled(bar, CornerRadius::same(3), Color32::from_rgb(0x4d, 0x4d, 0x4d));
+    ui.painter().rect_filled(
+        bar,
+        CornerRadius::same(3),
+        Color32::from_rgb(0x4d, 0x4d, 0x4d),
+    );
 
     let ratio = progress.clamp(0.0, 1.0);
     let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * ratio, height));
@@ -1014,8 +1077,11 @@ pub fn progress_bar(
         .rect_filled(filled, CornerRadius::same(3), theme::TEXT);
 
     if active {
-        ui.painter()
-            .circle_filled(bar.min + Vec2::new(bar.width() * ratio, height / 2.0), 6.0, theme::TEXT);
+        ui.painter().circle_filled(
+            bar.min + Vec2::new(bar.width() * ratio, height / 2.0),
+            6.0,
+            theme::TEXT,
+        );
     }
 
     if !interactive {
@@ -1041,8 +1107,11 @@ pub fn volume_bar(ui: &mut Ui, volume: f32, width: f32) -> (Response, Option<f32
     let height = if active { 5.0 } else { 4.0 };
     let bar = Rect::from_center_size(rect.center(), Vec2::new(width, height));
 
-    ui.painter()
-        .rect_filled(bar, CornerRadius::same(3), Color32::from_rgb(0x4d, 0x4d, 0x4d));
+    ui.painter().rect_filled(
+        bar,
+        CornerRadius::same(3),
+        Color32::from_rgb(0x4d, 0x4d, 0x4d),
+    );
 
     let ratio = volume.clamp(0.0, 1.0);
     let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * ratio, height));
@@ -1151,12 +1220,13 @@ pub fn empty_state(ui: &mut Ui, icon: Icon, title: &str, subtitle: &str) {
 
 pub fn loading_rows(ui: &mut Ui, rows: usize) {
     for _ in 0..rows {
-        let (rect, _) = ui.allocate_exact_size(
-            Vec2::new(ui.available_width(), 44.0),
-            Sense::hover(),
+        let (rect, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::hover());
+        ui.painter().rect_filled(
+            rect.shrink2(Vec2::new(0.0, 6.0)),
+            CornerRadius::same(6),
+            theme::SURFACE,
         );
-        ui.painter()
-            .rect_filled(rect.shrink2(Vec2::new(0.0, 6.0)), CornerRadius::same(6), theme::SURFACE);
     }
 }
 

@@ -5,9 +5,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{
-    self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke,
-};
+use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke};
 
 use crate::config::{self, Config};
 use crate::demo;
@@ -93,7 +91,8 @@ impl Rustify {
 
         if demo_mode {
             app.start_demo();
-        } else if let (Some(client_id), Some(token)) = (app.config.client_id(), app.config.token.clone())
+        } else if let (Some(client_id), Some(token)) =
+            (app.config.client_id(), app.config.token.clone())
         {
             if !token.is_empty() {
                 app.connect(client_id, token);
@@ -181,7 +180,10 @@ impl Rustify {
             self.library.liked.clone().unwrap_or_default(),
         ));
         self.nav = Nav::default();
-        self.toast("Tryb demo: dane są wymyślone, sterowanie działa lokalnie.", false);
+        self.toast(
+            "Tryb demo: dane są wymyślone, sterowanie działa lokalnie.",
+            false,
+        );
     }
 
     fn logout(&mut self) {
@@ -293,9 +295,7 @@ impl Rustify {
                     self.config.token = Some(token.clone());
                     self.config.save();
                     if let Some(client_id) = self.config.client_id() {
-                        if let Ok(spotify) =
-                            Spotify::new(client_id, token, config::token_path())
-                        {
+                        if let Ok(spotify) = Spotify::new(client_id, token, config::token_path()) {
                             self.spotify = Some(Arc::new(spotify));
                             self.refresh_all();
                         }
@@ -311,9 +311,7 @@ impl Rustify {
                     self.library.loading_playlists = false;
                 }
                 Event::Playlist(playlist) => {
-                    self.library
-                        .details
-                        .insert(playlist.id.clone(), *playlist);
+                    self.library.details.insert(playlist.id.clone(), *playlist);
                 }
                 Event::LikedSongs(tracks) => {
                     self.library.loading_liked = false;
@@ -710,7 +708,12 @@ impl Rustify {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
             widgets::paint_icon(ui.painter(), rect, Icon::Spotify, theme::GREEN);
             ui.add_space(2.0);
-            ui.label(RichText::new("Rustify").size(18.0).strong().color(theme::TEXT));
+            ui.label(
+                RichText::new("Rustify")
+                    .size(18.0)
+                    .strong()
+                    .color(theme::TEXT),
+            );
         });
 
         ui.add_space(12.0);
@@ -739,7 +742,8 @@ impl Rustify {
                     .color(theme::TEXT_FAINT),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if widgets::icon_button(ui, Icon::Plus, 24.0, theme::TEXT_MUTED, "Odśwież").clicked()
+                if widgets::icon_button(ui, Icon::Plus, 24.0, theme::TEXT_MUTED, "Odśwież")
+                    .clicked()
                 {
                     self.refresh_all();
                 }
@@ -1147,11 +1151,7 @@ impl Rustify {
         }
 
         if widgets::transport_button(ui, Icon::Volume, 24.0, theme::TEXT_MUTED).clicked() {
-            let muted = if self.player.volume > 0.01 {
-                0.0
-            } else {
-                0.7
-            };
+            let muted = if self.player.volume > 0.01 { 0.0 } else { 0.7 };
             self.set_volume(muted);
         }
 
@@ -1245,9 +1245,7 @@ impl Rustify {
                         .strong()
                         .color(theme::TEXT_FAINT),
                 );
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.settings_port).desired_width(90.0),
-                );
+                ui.add(egui::TextEdit::singleline(&mut self.settings_port).desired_width(90.0));
 
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
@@ -1410,9 +1408,7 @@ impl Rustify {
                         .inner_margin(Margin::symmetric(14, 10))
                         .show(ui, |ui| {
                             ui.set_max_width(320.0);
-                            ui.label(
-                                RichText::new(&toast.text).size(11.5).color(theme::TEXT),
-                            );
+                            ui.label(RichText::new(&toast.text).size(11.5).color(theme::TEXT));
                         });
                 }
             });
@@ -1425,7 +1421,9 @@ impl eframe::App for Rustify {
         self.handle_events();
         self.maybe_poll_playback();
 
-        if !ctx.egui_wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Space)) {
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input(|input| input.key_pressed(egui::Key::Space))
+        {
             if self.profile.is_some() {
                 self.toggle_play();
             }
@@ -1450,17 +1448,17 @@ impl eframe::App for Rustify {
                 .frame(Frame::new().fill(theme::BG))
                 .show(ui, |ui| self.login_screen(ui));
         } else {
-            egui::TopBottomPanel::top("rustify-top")
+            egui::Panel::top("rustify-top")
                 .exact_size(58.0)
                 .frame(top_frame)
                 .show(ui, |ui| self.top_bar(ui));
 
-            egui::TopBottomPanel::bottom("rustify-player")
+            egui::Panel::bottom("rustify-player")
                 .exact_size(84.0)
                 .frame(player_frame)
                 .show(ui, |ui| self.player_bar(ui));
 
-            egui::SidePanel::left("rustify-sidebar")
+            egui::Panel::left("rustify-sidebar")
                 .exact_size(284.0)
                 .resizable(false)
                 .frame(sidebar_frame)
