@@ -58,8 +58,8 @@ jobs:
 
   build:
     name: release build (ubuntu)
-    # Run this (slow) job manually: gh workflow run ci.yml
-    if: github.event_name == 'workflow_dispatch'
+    # Only worth it once the fast checks are green.
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
