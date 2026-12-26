@@ -41,8 +41,14 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 | Dolny pasek odtwarzania: serce, tytuł, shuffle/prev/play/next/repeat, postęp, głośność | ✅ |
 | Widok playlisty i „Polubionych utworów” (nagłówek, tabela, daty dodania) | ✅ |
 | Widok albumu (typ, rok, wytwórnia, prawa autorskie) | ✅ |
-| Widok artysty (popularne, dyskografia, „O artyście”) | ✅ |
+| Widok artysty (popularne, dyskografia, „O artyście”, **Obserwuj**) | ✅ |
+| Widok podcastu z listą odcinków | ✅ |
+| Filtr „Podcasty” w bibliotece | ✅ |
 | Menu kontekstowe wiersza (graj, dodaj do kolejki, polub, przejdź do albumu/artysty) | ✅ |
+| Sortowanie biblioteki (ostatnio dodane / alfabetycznie / twórca) | ✅ |
+| Tworzenie playlisty z „＋” w bibliotece | ✅ |
+| Szukanie w trakcie pisania | ✅ |
+| Skróty: spacja, ←/→ (±5 s), cmd/ctrl+←/→, cmd/ctrl+F, Esc | ✅ |
 | Okładki z ekstrakcją koloru (paleta jak w Spotify) | ✅ |
 
 **Funkcje**
@@ -55,7 +61,13 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
   dodania; klik w wiersz gra od tego miejsca, serce polubia utwór bez wychodzenia z widoku.
 - **Album i artysta** — pełne widoki z gradientem w kolorze okładki, popularnymi utworami,
   dyskografią i sekcją „O artyście”.
-- **Szukanie** — utwory, albumy i artyści z filtrami oraz kafelkami „Przeglądaj wszystko”.
+- **Szukanie** — utwory, albumy, artyści i podcasty, z filtrami, „Najtrafniejsze”, kafelkami
+  „Przeglądaj wszystko” i wyszukiwaniem w trakcie pisania (350 ms debounce).
+- **Podcasty** — czwarty filtr biblioteki, strona podcastu z odcinkami (data, czas, opis) i graniem
+  odcinka.
+- **Biblioteka** — sortowanie (ostatnio dodane / alfabetycznie / twórca), tworzenie playlisty
+  z „＋”, obserwowanie artystów i zapisywanie albumów jednym kliknięciem (prawdziwe
+  `PUT /me/following`, `PUT /me/albums`).
 - **Kolejka** — prawy panel pokazuje, co leci dalej; „Dodaj do kolejki” z każdego wiersza.
 - **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność,
   shuffle, repeat, wybór urządzenia Spotify (Connect), serce.
@@ -71,11 +83,11 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 ## Czego jeszcze nie ma (roadmap)
 
 - [ ] Odtwarzanie **w samym Rustify** (wbudowany `librespot` → Rustify jako urządzenie Connect,
-      bez otwierania oficjalnej aplikacji)
-- [ ] Wyszukiwanie na żywo w trakcie pisania (obecnie: po Enter)
-- [ ] Podcasty i odcinki (Web API już je zwraca, brakuje widoków)
-- [ ] Tworzenie i edycja playlist w aplikacji
-- [ ] Wysuwane menu „⋯” przy nagłówku playlisty (na razie menu jest na wierszach)
+      bez otwierania oficjalnej aplikacji) — największa brakująca rzecz
+- [ ] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
+- [ ] Profil użytkownika jako widok, teksty piosenek, canvas
+- [ ] Tryb offline i ustawienia jakości dźwięku
+- [ ] Pełne animacje i przesuwane panele (egui rysuje „twardo”)
 - [ ] Pamiętanie rozmiaru okna i ostatniego widoku
 - [ ] Wersje w Releases (instalator Windows, AppImage, `.tar.gz`)
 
