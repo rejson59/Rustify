@@ -610,3 +610,113 @@ mod tests {
         assert!(profile.is_premium());
     }
 }
+
+// ------------------------------------------------------------------- podcasts
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SavedShow {
+    #[serde(default)]
+    pub added_at: Option<String>,
+    #[serde(default)]
+    pub show: Option<Show>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Show {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub publisher: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub images: Vec<Image>,
+    #[serde(default)]
+    pub total_episodes: Option<u32>,
+    #[serde(default)]
+    pub uri: String,
+    #[serde(default)]
+    pub media_type: Option<String>,
+    #[serde(default)]
+    pub episodes: Option<Page<Episode>>,
+}
+
+impl Show {
+    pub fn art(&self) -> Option<String> {
+        Image::best(&self.images)
+    }
+
+    pub fn play_uri(&self) -> String {
+        if self.uri.is_empty() {
+            format!(
+                "spotify:show:{}",
+                self.id.clone().unwrap_or_default()
+            )
+        } else {
+            self.uri.clone()
+        }
+    }
+
+    pub fn episodes_list(&self) -> Vec<Episode> {
+        self.episodes
+            .as_ref()
+            .map(|page| page.items.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn kind_label(&self) -> &'static str {
+        match self.media_type.as_deref() {
+            Some("audio") | None => "Podcast",
+            Some("mixed") => "Podcast",
+            _ => "Podcast",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Episode {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub release_date: Option<String>,
+    #[serde(default)]
+    pub images: Vec<Image>,
+    #[serde(default)]
+    pub uri: String,
+    #[serde(default)]
+    pub episode_number: Option<u32>,
+    #[serde(default)]
+    pub show: Option<Box<Show>>,
+}
+
+impl Episode {
+    pub fn art(&self) -> Option<String> {
+        Image::best(&self.images).or_else(|| self.show.as_ref().and_then(|show| show.art()))
+    }
+
+    pub fn duration_label(&self) -> String {
+        format_duration(self.duration_ms)
+    }
+
+    pub fn show_name(&self) -> String {
+        self.show
+            .as_ref()
+            .map(|show| show.name.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn released(&self) -> String {
+        self.release_date
+            .as_deref()
+            .map(format_added)
+            .unwrap_or_default()
+    }
+}

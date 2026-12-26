@@ -1,10 +1,10 @@
 //! Application state: navigation, the player model and per-view caches.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use crate::spotify::models::{
-    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Track,
+    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Show, Track,
 };
 
 // ------------------------------------------------------------------ navigation
@@ -17,6 +17,7 @@ pub enum View {
     Playlist(String),
     Album(String),
     Artist(String),
+    Show(String),
     Liked,
 }
 
@@ -241,6 +242,31 @@ pub enum LibraryFilter {
     Playlists,
     Albums,
     Artists,
+    Podcasts,
+}
+
+/// How "Twoja biblioteka" is ordered (Spotify's "Ostatnio dodane / Alfabetycznie / Twórca").
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LibrarySort {
+    Recent,
+    Alphabetical,
+    Creator,
+}
+
+impl LibrarySort {
+    pub fn label(self) -> &'static str {
+        match self {
+            LibrarySort::Recent => "Ostatnio dodane",
+            LibrarySort::Alphabetical => "Alfabetycznie",
+            LibrarySort::Creator => "Twórca",
+        }
+    }
+
+    pub const ALL: [LibrarySort; 3] = [
+        LibrarySort::Recent,
+        LibrarySort::Alphabetical,
+        LibrarySort::Creator,
+    ];
 }
 
 impl Default for LibraryFilter {
@@ -259,12 +285,19 @@ pub struct Library {
     pub artist_details: HashMap<String, Artist>,
     pub artist_top_tracks: HashMap<String, Vec<Track>>,
     pub artist_albums: HashMap<String, Vec<Album>>,
+    pub shows: Vec<Show>,
+    pub show_details: HashMap<String, Show>,
     pub liked: Option<Vec<Track>>,
+    /// Ids the user follows / has saved, so buttons can show the right state.
+    pub followed_ids: HashSet<String>,
+    pub saved_album_ids: HashSet<String>,
     pub filter: LibraryFilter,
+    pub sort: LibrarySort,
     pub loading_playlists: bool,
     pub loading_liked: bool,
     pub loading_albums: bool,
     pub loading_artists: bool,
+    pub loading_shows: bool,
 }
 
 impl Library {
@@ -282,6 +315,69 @@ impl Library {
 
     pub fn artist(&self, id: &str) -> Option<&Artist> {
         self.artist_details.get(id)
+    }
+
+    pub fn show(&self, id: &str) -> Option<&Show> {
+        self.show_details.get(id)
+    }
+
+    pub fn is_artist_followed(&self, id: &str) -> bool {
+        self.followed_ids.contains(id)
+    }
+
+    pub fn is_album_saved(&self, id: &str) -> bool {
+        self.saved_album_ids.contains(id)
+    }
+
+    /// Playlists/albums/shows ordered the way the sidebar should show them.
+    pub fn ordered_playlists(&self) -> Vec<&Playlist> {
+        let mut items: Vec<&Playlist> = self.playlists.iter().collect();
+        match self.sort {
+            LibrarySort::Recent => {}
+            LibrarySort::Alphabetical => {
+                items.sort_by_key(|item| item.name.to_lowercase());
+            }
+            LibrarySort::Creator => {
+                items.sort_by_key(|item| item.owner.name().to_lowercase());
+            }
+        }
+        items
+    }
+
+    pub fn ordered_albums(&self) -> Vec<&Album> {
+        let mut items: Vec<&Album> = self.albums.iter().collect();
+        match self.sort {
+            LibrarySort::Recent => {}
+            LibrarySort::Alphabetical => {
+                items.sort_by_key(|item| item.name.to_lowercase());
+            }
+            LibrarySort::Creator => {
+                items.sort_by_key(|item| item.artists_line().to_lowercase());
+            }
+        }
+        items
+    }
+
+    pub fn ordered_artists(&self) -> Vec<&Artist> {
+        let mut items: Vec<&Artist> = self.artists.iter().collect();
+        match self.sort {
+            LibrarySort::Recent => {}
+            LibrarySort::Alphabetical | LibrarySort::Creator => {
+                items.sort_by_key(|item| item.name.to_lowercase());
+            }
+        }
+        items
+    }
+
+    pub fn ordered_shows(&self) -> Vec<&Show> {
+        let mut items: Vec<&Show> = self.shows.iter().collect();
+        match self.sort {
+            LibrarySort::Recent => {}
+            LibrarySort::Alphabetical | LibrarySort::Creator => {
+                items.sort_by_key(|item| item.name.to_lowercase());
+            }
+        }
+        items
     }
 
     /// Every track we know about that the user liked, as a set of ids.

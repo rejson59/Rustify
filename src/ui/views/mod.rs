@@ -8,3 +8,4 @@ pub mod login;
 pub mod now_playing;
 pub mod playlist;
 pub mod search;
+pub mod show;

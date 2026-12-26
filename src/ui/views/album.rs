@@ -10,6 +10,7 @@ use crate::ui::widgets::{self, Hero, Icon, TrackAction, TrackTable};
 
 pub struct AlbumData<'a> {
     pub album: &'a Album,
+    pub saved: bool,
     pub current: Option<&'a str>,
     pub playing: bool,
     pub liked: &'a HashSet<String>,
@@ -21,6 +22,7 @@ pub enum AlbumAction {
     ToggleLike(usize),
     AddToQueue(usize),
     OpenArtist(String),
+    ToggleSaved(String),
 }
 
 pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
@@ -63,16 +65,26 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
         ui.add_space(6.0);
         let library = widgets::icon_button(
             ui,
-            Icon::Plus,
+            if data.saved { Icon::Check } else { Icon::Plus },
             34.0,
-            theme::TEXT_MUTED,
-            "Dodaj do biblioteki",
+            if data.saved {
+                theme::GREEN
+            } else {
+                theme::TEXT_MUTED
+            },
+            if data.saved {
+                "Usuń z biblioteki"
+            } else {
+                "Dodaj do biblioteki"
+            },
         );
         let more = widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej");
 
         let uri = data.album.play_uri();
         if library.clicked() {
-            ui.ctx().copy_text(uri.clone());
+            if let Some(id) = data.album.id.clone() {
+                action = Some(AlbumAction::ToggleSaved(id));
+            }
         }
 
         let artist_id = data
@@ -81,7 +93,23 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
             .first()
             .and_then(|artist| artist.id.clone());
 
+        let saved = data.saved;
+        let album_id = data.album.id.clone();
         let _ = egui::Popup::menu(&more).show(|ui| {
+            if ui
+                .button(if saved {
+                    "Usuń album z biblioteki"
+                } else {
+                    "Zapisz album w bibliotece"
+                })
+                .clicked()
+            {
+                if let Some(id) = album_id.clone() {
+                    action = Some(AlbumAction::ToggleSaved(id));
+                }
+                ui.close();
+            }
+            ui.separator();
             if ui.button("Odtwarzaj").clicked() {
                 action = Some(AlbumAction::PlayAll);
                 ui.close();

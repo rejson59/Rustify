@@ -7,7 +7,7 @@ use eframe::egui;
 
 use crate::spotify::auth::StoredToken;
 use crate::spotify::{
-    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Track, UserProfile,
+    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Show, Track, UserProfile,
 };
 
 #[derive(Debug)]
@@ -31,6 +31,9 @@ pub enum Event {
     ArtistAlbums(String, Vec<Album>),
     SavedAlbums(Vec<Album>),
     FollowedArtists(Vec<Artist>),
+    Shows(Vec<Show>),
+    Show(Box<Show>),
+    PlaylistCreated(Box<Playlist>),
     Queue(Vec<Track>),
     /// Accent colour extracted from a cover (`url`, `colour`).
     Palette(String, egui::Color32),

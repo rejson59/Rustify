@@ -294,6 +294,107 @@ impl Spotify {
         Ok(items)
     }
 
+    // -------------------------------------------------------------- podcasts
+
+    pub fn shows(&self) -> ApiResult<Vec<Show>> {
+        let saved: Vec<SavedShow> = self.get_paged("/me/shows")?;
+        Ok(saved.into_iter().filter_map(|item| item.show).collect())
+    }
+
+    pub fn show(&self, id: &str) -> ApiResult<Show> {
+        let mut show: Show =
+            self.get(&format!("/shows/{}?market=from_token", auth::encode(id)))?;
+        self.fill_show_episodes(&mut show, id);
+        Ok(show)
+    }
+
+    /// `/shows/{id}` carries the newest 50 episodes; older ones need a second call.
+    fn fill_show_episodes(&self, show: &mut Show, id: &str) {
+        let Some(episodes) = show.episodes.as_mut() else {
+            return;
+        };
+        let total = episodes.total.unwrap_or(0) as usize;
+        let mut items: Vec<Episode> = std::mem::take(&mut episodes.items);
+
+        while items.len() < total.min(MAX_ITEMS) {
+            let offset = items.len();
+            let value: Value = match self.get(&format!(
+                "/shows/{}/episodes?market=from_token&limit={PAGE_LIMIT}&offset={offset}",
+                auth::encode(id)
+            )) {
+                Ok(value) => value,
+                Err(_) => break,
+            };
+
+            let batch: Vec<Episode> = match value.get("items").cloned() {
+                Some(items) => serde_json::from_value(items).unwrap_or_default(),
+                None => break,
+            };
+
+            let received = batch.len();
+            items.extend(batch);
+            if received == 0 {
+                break;
+            }
+        }
+
+        if let Some(episodes) = show.episodes.as_mut() {
+            episodes.items = items;
+        }
+    }
+
+    // ------------------------------------------------------------- mutations
+
+    /// `PUT`/`DELETE /me/following?type=artist`.
+    pub fn set_follow(&self, artist_id: &str, follow: bool) -> ApiResult<()> {
+        let method = if follow { Method::PUT } else { Method::DELETE };
+        self.send(
+            method,
+            &format!(
+                "/me/following?type=artist&ids={}",
+                auth::encode(artist_id)
+            ),
+            None,
+        )
+    }
+
+    /// `PUT`/`DELETE /me/albums`.
+    pub fn set_album_saved(&self, album_id: &str, saved: bool) -> ApiResult<()> {
+        let method = if saved { Method::PUT } else { Method::DELETE };
+        self.send(
+            method,
+            &format!("/me/albums?ids={}", auth::encode(album_id)),
+            None,
+        )
+    }
+
+    /// `POST /users/{user_id}/playlists`.
+    pub fn create_playlist(&self, user_id: &str, name: &str, public: bool) -> ApiResult<Playlist> {
+        let token = self.access_token()?;
+        let body = json!({
+            "name": name,
+            "public": public,
+            "description": "Utworzona w Rustify",
+        });
+
+        let response = self
+            .http
+            .post(Self::url(&format!(
+                "/users/{}/playlists",
+                auth::encode(user_id)
+            )))
+            .bearer_auth(&token)
+            .json(&body)
+            .send()?;
+
+        let status = response.status();
+        let text = response.text().unwrap_or_default();
+        if !status.is_success() {
+            return Err(status_error(status.as_u16(), &text));
+        }
+        Ok(serde_json::from_str::<Playlist>(&text)?)
+    }
+
     // -------------------------------------------------------------- playback
 
     pub fn playback(&self) -> ApiResult<Option<PlaybackState>> {

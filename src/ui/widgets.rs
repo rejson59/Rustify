@@ -12,7 +12,7 @@ use eframe::egui::{
 
 use super::theme;
 use crate::demo;
-use crate::spotify::models::Track;
+use crate::spotify::models::{Episode, Track};
 
 // ------------------------------------------------------------------------ icons
 
@@ -1456,6 +1456,16 @@ pub fn empty_state(ui: &mut Ui, icon: Icon, title: &str, subtitle: &str) {
     });
 }
 
+/// Small muted line used when a library filter has nothing to show yet.
+pub fn sidebar_hint(ui: &mut Ui, text: &str) {
+    ui.add_space(8.0);
+    ui.label(
+        egui::RichText::new(text)
+            .size(11.5)
+            .color(theme::TEXT_FAINT),
+    );
+}
+
 pub fn loading_rows(ui: &mut Ui, rows: usize) {
     for _ in 0..rows {
         let (rect, _) =
@@ -1747,6 +1757,114 @@ pub fn queue_row(ui: &mut Ui, track: &Track, is_current: bool) -> Response {
         theme::font(11.5),
         theme::TEXT_MUTED,
         max_width,
+    );
+
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+// ---------------------------------------------------------------- episodes
+
+/// One episode row of a podcast page (title, blurb, date, duration).
+pub fn episode_row(
+    ui: &mut Ui,
+    episode: &Episode,
+    current: Option<&str>,
+    playing: bool,
+) -> Response {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 76.0), Sense::click());
+    let hovered = response.hovered();
+    let is_current = current
+        .map(|id| episode.id.as_deref() == Some(id))
+        .unwrap_or(false);
+
+    if hovered || is_current {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(6),
+            theme::alpha(theme::TEXT, if is_current { 0.07 } else { 0.05 }),
+        );
+    }
+
+    let art_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 8.0, rect.center().y - 28.0),
+        Vec2::splat(56.0),
+    );
+    paint_cover(
+        ui.painter(),
+        art_rect,
+        episode.art().as_deref(),
+        &episode.name,
+        6.0,
+        Some(ui),
+    );
+
+    // play / pause badge over the artwork on hover
+    if hovered {
+        ui.painter().circle_filled(
+            art_rect.center(),
+            16.0,
+            theme::alpha(Color32::BLACK, 0.55),
+        );
+        paint_icon(
+            ui.painter(),
+            Rect::from_center_size(art_rect.center(), Vec2::splat(12.0)),
+            if is_current && playing {
+                Icon::Pause
+            } else {
+                Icon::Play
+            },
+            theme::TEXT,
+        );
+    }
+
+    let text_left = art_rect.right() + 14.0;
+    let right_width = 96.0;
+    let max_width = (rect.right() - text_left - right_width - 12.0).max(80.0);
+
+    paint_text(
+        ui.painter(),
+        Pos2::new(text_left, rect.center().y - 18.0),
+        Align2::LEFT_CENTER,
+        &episode.name,
+        theme::font(14.0),
+        if is_current { theme::GREEN } else { theme::TEXT },
+        max_width,
+    );
+
+    let blurb = episode
+        .description
+        .as_deref()
+        .map(|text| text.replace('\n', " "))
+        .unwrap_or_else(|| episode.show_name());
+    paint_text(
+        ui.painter(),
+        Pos2::new(text_left, rect.center().y + 2.0),
+        Align2::LEFT_CENTER,
+        &blurb,
+        theme::font(11.5),
+        theme::TEXT_MUTED,
+        max_width,
+    );
+
+    paint_text(
+        ui.painter(),
+        Pos2::new(text_left, rect.center().y + 20.0),
+        Align2::LEFT_CENTER,
+        &episode.released(),
+        theme::font(11.0),
+        theme::TEXT_FAINT,
+        max_width,
+    );
+
+    paint_text(
+        ui.painter(),
+        Pos2::new(rect.right() - 12.0, rect.center().y),
+        Align2::RIGHT_CENTER,
+        &episode.duration_label(),
+        theme::font(12.0),
+        theme::TEXT_MUTED,
+        64.0,
     );
 
     response.on_hover_cursor(egui::CursorIcon::PointingHand)

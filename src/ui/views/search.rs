@@ -28,6 +28,8 @@ pub struct SearchState<'a> {
 
 pub enum SearchAction {
     Submit(String),
+    /// The user is still typing — the app debounces these into a search.
+    Typing(String),
     PlayTrack(Box<Track>),
     ToggleLike(Box<Track>),
     AddToQueue(Box<Track>),
@@ -86,6 +88,10 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
             .inner
         })
         .inner;
+
+    if text_response.changed() {
+        action = Some(SearchAction::Typing(state.query.trim().to_string()));
+    }
 
     if text_response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
         let query = state.query.trim().to_string();

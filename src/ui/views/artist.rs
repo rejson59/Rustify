@@ -10,6 +10,7 @@ use crate::ui::widgets::{self, Hero, Icon, TrackAction, TrackTable};
 
 pub struct ArtistData<'a> {
     pub artist: &'a Artist,
+    pub followed: bool,
     pub top_tracks: &'a [Track],
     pub albums: &'a [Album],
     pub current: Option<&'a str>,
@@ -23,6 +24,7 @@ pub enum ArtistAction {
     ToggleLike(usize),
     AddToQueue(usize),
     OpenAlbum(String),
+    ToggleFollow(String),
 }
 
 pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
@@ -61,15 +63,51 @@ pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
             action = Some(ArtistAction::PlayTop);
         }
         ui.add_space(6.0);
-        let follow = widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Obserwuj");
+        let follow = widgets::icon_button(
+            ui,
+            if data.followed {
+                Icon::Check
+            } else {
+                Icon::Plus
+            },
+            34.0,
+            if data.followed {
+                theme::GREEN
+            } else {
+                theme::TEXT_MUTED
+            },
+            if data.followed {
+                "Przestań obserwować"
+            } else {
+                "Obserwuj"
+            },
+        );
         let more = widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej");
 
         let uri = data.artist.play_uri();
         if follow.clicked() {
-            ui.ctx().copy_text(uri.clone());
+            if let Some(id) = data.artist.id.clone() {
+                action = Some(ArtistAction::ToggleFollow(id));
+            }
         }
 
+        let followed = data.followed;
+        let artist_id = data.artist.id.clone();
         let _ = egui::Popup::menu(&more).show(|ui| {
+            if ui
+                .button(if followed {
+                    "Przestań obserwować"
+                } else {
+                    "Obserwuj artystę"
+                })
+                .clicked()
+            {
+                if let Some(id) = artist_id.clone() {
+                    action = Some(ArtistAction::ToggleFollow(id));
+                }
+                ui.close();
+            }
+            ui.separator();
             if ui.button("Odtwarzaj popularne").clicked() {
                 action = Some(ArtistAction::PlayTop);
                 ui.close();

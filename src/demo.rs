@@ -236,6 +236,111 @@ pub fn artist(id: &str) -> Option<Artist> {
         .find(|artist| artist.id.as_deref() == Some(id))
 }
 
+// --------------------------------------------------------------- podcasts
+
+/// (id, name, publisher, [(episode title, description, minutes, year-month-day)])
+const SHOWS: &[(&str, &str, &str, &[(&str, &str, u64, &str)])] = &[
+    (
+        "demo-show-rust",
+        "Rust w praktyce",
+        "Rustify Studio",
+        &[
+            (
+                "Dlaczego egui, a nie Electron",
+                "Rozmawiamy o tym, ile RAM-u zjada przeglądarka w kliencie desktopowym i jak to wygląda w egui.",
+                38,
+                "2026-12-18",
+            ),
+            (
+                "Borrow checker bez bólu",
+                "Sześć wzorców, które sprawiają, że kompilator przestaje być wrogiem.",
+                46,
+                "2026-12-11",
+            ),
+            (
+                "Async to nie zawsze odpowiedź",
+                "Kiedy blocking + wątki w tle są po prostu lepsze — na przykładzie Rustify.",
+                31,
+                "2026-12-04",
+            ),
+            (
+                "Wydajność UI: 16 ms",
+                "Co robić, żeby klatka zawsze zdążyła się narysować.",
+                27,
+                "2026-11-27",
+            ),
+        ],
+    ),
+    (
+        "demo-show-muzyka",
+        "Muzyka bez filtra",
+        "Nina Ostra",
+        &[
+            (
+                "Skąd się bierze lo-fi",
+                "O taśmach, szumie i tym, dlaczego wolimy niedoskonałe nagrania.",
+                52,
+                "2026-12-20",
+            ),
+            (
+                "Polski sen, czyli scena domowa",
+                "Beton, Zuzanna Kres i nagrywanie w kuchni.",
+                44,
+                "2026-12-13",
+            ),
+            (
+                "Album, który zmienił wszystko",
+                "Rozmowa o jednej płycie, do której wracamy od lat.",
+                61,
+                "2026-12-06",
+            ),
+        ],
+    ),
+];
+
+pub fn shows() -> Vec<Show> {
+    SHOWS
+        .iter()
+        .map(|(id, name, publisher, episodes)| {
+            let items: Vec<Episode> = episodes
+                .iter()
+                .enumerate()
+                .map(|(index, (title, description, minutes, released))| Episode {
+                    id: Some(format!("{id}-{index}")),
+                    name: title.to_string(),
+                    description: Some(description.to_string()),
+                    duration_ms: minutes * 60 * 1000,
+                    release_date: Some(released.to_string()),
+                    images: Vec::new(),
+                    uri: format!("spotify:episode:{id}-{index}"),
+                    episode_number: Some((episodes.len() - index) as u32),
+                    show: None,
+                })
+                .collect();
+
+            Show {
+                id: Some(id.to_string()),
+                name: name.to_string(),
+                publisher: Some(publisher.to_string()),
+                description: Some(format!("{name} — podcast {publisher}.")),
+                images: Vec::new(),
+                total_episodes: Some(items.len() as u32),
+                uri: format!("spotify:show:{id}"),
+                media_type: Some("audio".to_string()),
+                episodes: Some(Page {
+                    total: Some(items.len() as u32),
+                    items,
+                    next: None,
+                }),
+            }
+        })
+        .collect()
+}
+
+pub fn show(id: &str) -> Option<Show> {
+    shows().into_iter().find(|show| show.id.as_deref() == Some(id))
+}
+
 pub fn artist_top_tracks(id: &str) -> Vec<Track> {
     (0..CATALOG.len())
         .map(track)

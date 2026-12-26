@@ -2,22 +2,26 @@
 
 use eframe::egui::{self, RichText};
 
-use crate::spotify::models::{Album, Artist, Playlist};
-use crate::state::LibraryFilter;
+use crate::spotify::models::{Album, Artist, Playlist, Show};
+use crate::state::{LibraryFilter, LibrarySort};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon};
 
 pub struct LibraryData<'a> {
     pub filter: LibraryFilter,
+    pub sort: LibrarySort,
     pub playlists: &'a [Playlist],
     pub albums: &'a [Album],
     pub artists: &'a [Artist],
+    pub shows: &'a [Show],
     pub liked_count: usize,
     pub loading: bool,
 }
 
 pub enum LibraryAction {
     SetFilter(LibraryFilter),
+    SetSort(LibrarySort),
+    OpenShow(String),
     OpenPlaylist(String),
     PlayPlaylist(String),
     OpenAlbum(String),
@@ -42,6 +46,7 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
                 LibraryFilter::Playlists => data.playlists.len(),
                 LibraryFilter::Albums => data.albums.len(),
                 LibraryFilter::Artists => data.artists.len(),
+                LibraryFilter::Podcasts => data.shows.len(),
             };
             ui.label(
                 RichText::new(format!("{count}"))
@@ -58,11 +63,31 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
             (LibraryFilter::Playlists, "Playlisty"),
             (LibraryFilter::Albums, "Albumy"),
             (LibraryFilter::Artists, "Artyści"),
+            (LibraryFilter::Podcasts, "Podcasty"),
         ] {
             if widgets::pill(ui, label, data.filter == filter).clicked() {
                 action = Some(LibraryAction::SetFilter(filter));
             }
         }
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let sort = widgets::pill(ui, &format!("↕ {}", data.sort.label()), false);
+            let _ = egui::Popup::menu(&sort).show(|ui| {
+                for option in LibrarySort::ALL {
+                    if ui
+                        .button(if option == data.sort {
+                            format!("• {}", option.label())
+                        } else {
+                            option.label().to_string()
+                        })
+                        .clicked()
+                    {
+                        action = Some(LibraryAction::SetSort(option));
+                        ui.close();
+                    }
+                }
+            });
+        });
     });
 
     ui.add_space(16.0);
@@ -111,6 +136,23 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
                     if let Some(id) = &album.id {
                         if card.clicked || card.play {
                             action = Some(LibraryAction::OpenAlbum(id.clone()));
+                        }
+                    }
+                }
+            }
+            LibraryFilter::Podcasts => {
+                for show in data.shows {
+                    let card = widgets::card(
+                        ui,
+                        &show.name,
+                        show.publisher.as_deref().unwrap_or("Podcast"),
+                        show.art().as_deref(),
+                        &show.name,
+                        168.0,
+                    );
+                    if let Some(id) = &show.id {
+                        if card.clicked || card.play {
+                            action = Some(LibraryAction::OpenShow(id.clone()));
                         }
                     }
                 }
