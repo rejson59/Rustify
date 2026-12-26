@@ -505,8 +505,14 @@ mod tests {
     fn cursor_is_read_from_the_following_next_url() {
         let url = "https://api.spotify.com/v1/me/following?type=artist&after=0JPOJ3ll1nUM6ZSlGMhB6n&limit=50";
         assert_eq!(cursor_after(url).as_deref(), Some("0JPOJ3ll1nUM6ZSlGMhB6n"));
-        assert_eq!(cursor_after("https://api.spotify.com/v1/me/following?type=artist"), None);
-        assert_eq!(cursor_after("https://api.spotify.com/v1/me/following?after=&limit=50"), None);
+        assert_eq!(
+            cursor_after("https://api.spotify.com/v1/me/following?type=artist"),
+            None
+        );
+        assert_eq!(
+            cursor_after("https://api.spotify.com/v1/me/following?after=&limit=50"),
+            None
+        );
     }
 
     #[test]
