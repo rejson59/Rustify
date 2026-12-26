@@ -119,8 +119,9 @@ impl Spotify {
         let mut offset = 0_usize;
         loop {
             let separator = if path.contains('?') { '&' } else { '?' };
-            let page: Page<T> =
-                self.get(&format!("{path}{separator}limit={PAGE_LIMIT}&offset={offset}"))?;
+            let page: Page<T> = self.get(&format!(
+                "{path}{separator}limit={PAGE_LIMIT}&offset={offset}"
+            ))?;
             let received = page.items.len();
             let more = page.next.is_some();
             items.extend(page.items);

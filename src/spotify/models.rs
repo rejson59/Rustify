@@ -281,7 +281,7 @@ pub fn format_added(value: &str) -> String {
 }
 
 /// Spotify's cursor/offset paging wrapper.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Page<T> {
     #[serde(default)]
     pub items: Vec<T>,
@@ -289,6 +289,18 @@ pub struct Page<T> {
     pub total: Option<u32>,
     #[serde(default)]
     pub next: Option<String>,
+}
+
+// Hand-written so `Page<T>` stays `Default` without forcing `T: Default`
+// (which would otherwise leak into the `Deserialize` impl).
+impl<T> Default for Page<T> {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            total: None,
+            next: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
