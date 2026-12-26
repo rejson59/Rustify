@@ -2285,8 +2285,6 @@ impl eframe::App for Rustify {
 
             egui::Panel::left("rustify-sidebar")
                 .exact_size(SIDEBAR_WIDTH)
-                .resizable(true)
-                .size_range(240.0..=420.0)
                 .frame(
                     Frame::new()
                         .fill(theme::SURFACE)

@@ -412,6 +412,15 @@ pub fn search(query: &str) -> SearchResults {
         }
     }
 
+    // Browsing a category ("Jazz", "Chill"…) has no literal match in the demo
+    // catalog, so fall back to the whole catalog instead of an empty screen.
+    let (tracks, albums, artists) = if tracks.is_empty() && albums.is_empty() && artists.is_empty()
+    {
+        search("")
+    } else {
+        (tracks, albums, artists)
+    };
+
     SearchResults {
         tracks: Some(Page {
             total: Some(tracks.len() as u32),
