@@ -537,16 +537,8 @@ pub fn search(query: &str) -> SearchResults {
         .into_iter()
         .filter(|show| {
             matches(&show.name)
-                || show
-                    .publisher
-                    .as_deref()
-                    .map(matches)
-                    .unwrap_or(false)
-                || show
-                    .description
-                    .as_deref()
-                    .map(matches)
-                    .unwrap_or(false)
+                || show.publisher.as_deref().map(matches).unwrap_or(false)
+                || show.description.as_deref().map(matches).unwrap_or(false)
         })
         .collect();
 
