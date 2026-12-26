@@ -48,6 +48,10 @@ pub struct Rustify {
 
     last_playback_poll: Instant,
     last_volume_push: Instant,
+
+    /// In demo mode there is no Spotify queue, so we keep a tiny one ourselves.
+    demo_queue: Vec<Track>,
+    demo_index: usize,
 }
 
 impl Rustify {
@@ -82,6 +86,8 @@ impl Rustify {
             settings_port: config.port().to_string(),
             last_playback_poll: Instant::now(),
             last_volume_push: Instant::now(),
+            demo_queue: Vec::new(),
+            demo_index: 0,
             config,
         };
 
@@ -425,10 +431,11 @@ impl Rustify {
     }
 
     fn next_track(&mut self) {
-        self.player.set_position(0);
         if self.demo {
+            self.demo_step(1);
             return;
         }
+        self.player.set_position(0);
         let Some(spotify) = self.spotify.clone() else {
             return;
         };
@@ -436,14 +443,32 @@ impl Rustify {
     }
 
     fn previous_track(&mut self) {
-        self.player.set_position(0);
         if self.demo {
+            self.demo_step(-1);
             return;
         }
+        self.player.set_position(0);
         let Some(spotify) = self.spotify.clone() else {
             return;
         };
         self.run_action(move || spotify.previous());
+    }
+
+    /// Move through the demo queue (`delta` is +1 or -1) and wrap around.
+    fn demo_step(&mut self, delta: isize) {
+        if self.demo_queue.is_empty() {
+            return;
+        }
+        let length = self.demo_queue.len() as isize;
+        let next = (self.demo_index as isize + delta).rem_euclid(length) as usize;
+        self.demo_index = next;
+
+        if let Some(track) = self.demo_queue.get(next).cloned() {
+            self.player.duration_ms = track.duration_ms;
+            self.player.track = Some(track);
+            self.player.is_playing = true;
+            self.player.set_position(0);
+        }
     }
 
     fn seek_to(&mut self, position_ms: u64) {
@@ -509,7 +534,11 @@ impl Rustify {
 
     fn play_playlist(&mut self, id: &str, offset: Option<usize>) {
         if let Some(playlist) = self.library.playlist(id) {
-            if let Some(track) = playlist.tracks().get(offset.unwrap_or(0)).cloned() {
+            let tracks = playlist.tracks();
+            let start = offset.unwrap_or(0);
+            if let Some(track) = tracks.get(start).cloned() {
+                self.demo_queue = tracks;
+                self.demo_index = start;
                 self.player.duration_ms = track.duration_ms;
                 self.player.track = Some(track);
                 self.player.is_playing = true;
@@ -530,6 +559,8 @@ impl Rustify {
     }
 
     fn play_track(&mut self, track: Track) {
+        self.demo_queue = vec![track.clone()];
+        self.demo_index = 0;
         self.player.duration_ms = track.duration_ms;
         self.player.track = Some(track.clone());
         self.player.is_playing = true;
@@ -549,6 +580,8 @@ impl Rustify {
         let Some(tracks) = self.library.liked.clone() else {
             return;
         };
+        self.demo_queue = tracks.clone();
+        self.demo_index = 0;
         if let Some(first) = tracks.first() {
             self.player.duration_ms = first.duration_ms;
             self.player.track = Some(first.clone());
@@ -753,7 +786,11 @@ impl Rustify {
                 if widgets::icon_button(ui, Icon::Plus, 24.0, theme::TEXT_MUTED, "Odśwież")
                     .clicked()
                 {
-                    self.refresh_all();
+                    if self.demo {
+                        self.toast("Tryb demo — dane są statyczne.", false);
+                    } else {
+                        self.refresh_all();
+                    }
                 }
             });
         });

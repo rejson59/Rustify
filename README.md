@@ -1,5 +1,9 @@
 # Rustify
 
+[![CI](https://github.com/rejson59/Rustify/actions/workflows/ci.yml/badge.svg)](https://github.com/rejson59/Rustify/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1db954.svg)](LICENSE)
+![Rust](https://img.shields.io/badge/rust-1.85%2B-e67e22.svg)
+
 **Spotify, ale napisany w Rust.** Natywny klient Spotify na Windows, Linux i macOS — bez Electrona, bez wbudowanej przeglądarki, jeden mały program, który wygląda i działa jak Spotify.
 
 Zainspirowany projektem [RustCord](https://github.com/VRonGitHub/RustCord) (natywny klient Discorda w Rust) — ta sama idea: *weź popularną aplikację i przepisz ją tak, jak powinna była powstać*.
@@ -137,10 +141,13 @@ Zasady, których się trzymam:
 ```bash
 cargo fmt
 cargo clippy --all-targets
+cargo test
 cargo run -- --demo
 ```
 
-CI (GitHub Actions) sprawdza `cargo check` na Ubuntu, Windows i macOS oraz `cargo fmt --check`.
+CI (GitHub Actions) na każdym pushu robi `cargo check` na Ubuntu, Windows i macOS, uruchamia
+testy, buduje binarkę release i sprawdza `cargo fmt --check`. `Cargo.lock` nie jest zacommitowany —
+powstaje przy pierwszym buildzie.
 
 ## FAQ
 
