@@ -416,7 +416,12 @@ pub fn search(query: &str) -> SearchResults {
     // catalog, so fall back to the whole catalog instead of an empty screen.
     let (tracks, albums, artists) = if tracks.is_empty() && albums.is_empty() && artists.is_empty()
     {
-        search("")
+        let all = search("");
+        (
+            all.tracks.map(|page| page.items).unwrap_or_default(),
+            all.albums.map(|page| page.items).unwrap_or_default(),
+            all.artists.map(|page| page.items).unwrap_or_default(),
+        )
     } else {
         (tracks, albums, artists)
     };
