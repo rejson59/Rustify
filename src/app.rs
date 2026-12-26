@@ -2222,11 +2222,13 @@ impl Rustify {
 
 /// The colour wash at the top of a playlist / album / artist page.
 fn paint_header_gradient(ui: &mut egui::Ui, color: Color32) {
-    let rect = ui.max_rect();
-    if rect.width() < 1.0 || rect.height() < 1.0 {
+    let start = ui.cursor().min;
+    let width = ui.available_width();
+    if width < 1.0 {
         return;
     }
-    let height = 320.0_f32.min(rect.height());
+    let rect = egui::Rect::from_min_size(start, egui::vec2(width, 340.0));
+    let height = 340.0;
     let steps = 32;
     for step in 0..steps {
         let t0 = step as f32 / steps as f32;

@@ -141,6 +141,72 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         .map(|page| page.items.clone())
         .unwrap_or_default();
 
+    // Spotify's "top result" card, shown above the sections.
+    if matches!(state.filter, Filter::All) {
+        if let Some(best) = tracks.first() {
+            widgets::section_header(ui, "Najtrafniejsze", None);
+            ui.add_space(6.0);
+
+            let (card_rect, response) =
+                ui.allocate_exact_size(egui::vec2(320.0, 132.0), egui::Sense::click());
+            if response.hovered() {
+                ui.painter().rect_filled(
+                    card_rect,
+                    CornerRadius::same(8),
+                    theme::SURFACE_2,
+                );
+            }
+
+            let art_rect = egui::Rect::from_min_size(
+                card_rect.min + egui::vec2(16.0, 16.0),
+                egui::Vec2::splat(84.0),
+            );
+            widgets::paint_cover(
+                ui.painter(),
+                art_rect,
+                best.art().as_deref(),
+                &best.name,
+                6.0,
+                Some(ui),
+            );
+
+            widgets::paint_text(
+                ui.painter(),
+                egui::Pos2::new(art_rect.left(), art_rect.bottom() + 18.0),
+                egui::Align2::LEFT_CENTER,
+                &best.name,
+                theme::font(22.0),
+                theme::TEXT,
+                card_rect.width() - 120.0,
+            );
+            widgets::paint_text(
+                ui.painter(),
+                egui::Pos2::new(art_rect.left(), art_rect.bottom() + 40.0),
+                egui::Align2::LEFT_CENTER,
+                &format!("Utwór • {}", best.artists_line()),
+                theme::font(12.0),
+                theme::TEXT_MUTED,
+                card_rect.width() - 120.0,
+            );
+
+            let fab_center = egui::Pos2::new(card_rect.right() - 34.0, card_rect.bottom() - 34.0);
+            ui.painter()
+                .circle_filled(fab_center, 22.0, theme::GREEN);
+            widgets::paint_icon(
+                ui.painter(),
+                egui::Rect::from_center_size(fab_center, egui::Vec2::splat(16.0)),
+                Icon::Play,
+                egui::Color32::BLACK,
+            );
+
+            if response.clicked() {
+                action = Some(SearchAction::PlayTrack(Box::new(best.clone())));
+            }
+
+            ui.add_space(18.0);
+        }
+    }
+
     if matches!(state.filter, Filter::All | Filter::Tracks) && !tracks.is_empty() {
         widgets::section_header(ui, "Utwory", None);
         ui.add_space(4.0);

@@ -225,7 +225,9 @@ pub fn artists() -> Vec<Artist> {
 }
 
 pub fn album(id: &str) -> Option<Album> {
-    albums().into_iter().find(|album| album.id.as_deref() == Some(id))
+    albums()
+        .into_iter()
+        .find(|album| album.id.as_deref() == Some(id))
 }
 
 pub fn artist(id: &str) -> Option<Artist> {
@@ -237,7 +239,11 @@ pub fn artist(id: &str) -> Option<Artist> {
 pub fn artist_top_tracks(id: &str) -> Vec<Track> {
     (0..CATALOG.len())
         .map(track)
-        .filter(|item| item.artists.iter().any(|artist| artist.id.as_deref() == Some(id)))
+        .filter(|item| {
+            item.artists
+                .iter()
+                .any(|artist| artist.id.as_deref() == Some(id))
+        })
         .collect()
 }
 

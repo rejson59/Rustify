@@ -43,6 +43,46 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
         .size(13.0)
         .color(theme::TEXT_MUTED),
     );
+    ui.add_space(18.0);
+
+    // --- "quick access" tiles, exactly like Spotify's home -----------------
+    if data.liked_count > 0 || !data.playlists.is_empty() {
+        let mut entries: Vec<(String, Option<String>, String)> = Vec::new();
+        if data.liked_count > 0 {
+            entries.push((
+                "Polubione utwory".to_string(),
+                None,
+                "Polubione utwory".to_string(),
+            ));
+        }
+        for playlist in data.playlists.iter().take(5) {
+            entries.push((
+                playlist.name.clone(),
+                playlist.art(),
+                playlist.id.clone(),
+            ));
+        }
+
+        let columns = if ui.available_width() > 720.0 { 2 } else { 1 };
+        let tile_width = (ui.available_width() - 12.0 * (columns as f32 - 1.0)) / columns as f32;
+
+        for chunk in entries.chunks(columns) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                for (name, art, id) in chunk {
+                    if quick_tile(ui, name, art.as_deref(), name, tile_width).clicked() {
+                        action = Some(if id == "Polubione utwory" || id.is_empty() {
+                            HomeAction::OpenLiked
+                        } else {
+                            HomeAction::OpenPlaylist(id.clone())
+                        });
+                    }
+                }
+            });
+            ui.add_space(8.0);
+        }
+    }
+
     ui.add_space(20.0);
 
     // --- playlist cards ---------------------------------------------------
@@ -153,4 +193,59 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
     );
 
     action
+}
+
+/// One of the small "recently opened" tiles at the top of Spotify's home.
+fn quick_tile(
+    ui: &mut egui::Ui,
+    title: &str,
+    art: Option<&str>,
+    seed: &str,
+    width: f32,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 56.0), egui::Sense::click());
+    let hovered = response.hovered();
+
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius::same(6),
+        if hovered {
+            theme::HOVER
+        } else {
+            theme::SURFACE_2
+        },
+    );
+
+    let art_rect = egui::Rect::from_min_size(
+        egui::Pos2::new(rect.left(), rect.top()),
+        egui::vec2(56.0, 56.0),
+    );
+    widgets::paint_cover(ui.painter(), art_rect, art, seed, 0.0, Some(ui));
+
+    widgets::paint_text(
+        ui.painter(),
+        egui::Pos2::new(art_rect.right() + 12.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        title,
+        theme::font(13.5),
+        theme::TEXT,
+        (rect.width() - 76.0).max(40.0),
+    );
+
+    if hovered {
+        let fab = egui::Rect::from_center_size(
+            egui::Pos2::new(rect.right() - 28.0, rect.center().y),
+            egui::Vec2::splat(30.0),
+        );
+        ui.painter()
+            .circle_filled(fab.center(), 15.0, theme::GREEN_BRIGHT);
+        widgets::paint_icon(
+            ui.painter(),
+            egui::Rect::from_center_size(fab.center(), egui::Vec2::splat(12.0)),
+            Icon::Play,
+            egui::Color32::BLACK,
+        );
+    }
+
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

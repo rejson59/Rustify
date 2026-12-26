@@ -27,31 +27,55 @@ Podgląd layoutu: [docs/ui-preview.html](docs/ui-preview.html) (ta sama siatka, 
 
 ## Co już działa
 
+Rustify to **ten sam klient Spotify, tylko napisany w Rust** — ta sama siatka, te same panele,
+te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
+
+**Układ 1:1 z oryginałem**
+
+| Oryginalne Spotify | Rustify |
+| --- | --- |
+| Górny pasek: wstecz/dalej, pole szukania, urządzenie, awatar | ✅ |
+| Lewa karta „Twoja biblioteka” z filtrami Playlisty / Albumy / Artyści | ✅ |
+| Środek jako zaokrąglona karta z gradientem w kolorze okładki | ✅ |
+| Prawy panel „Teraz odtwarzane” z okładką, „O artyście” i kolejką | ✅ |
+| Dolny pasek odtwarzania: serce, tytuł, shuffle/prev/play/next/repeat, postęp, głośność | ✅ |
+| Widok playlisty i „Polubionych utworów” (nagłówek, tabela, daty dodania) | ✅ |
+| Widok albumu (typ, rok, wytwórnia, prawa autorskie) | ✅ |
+| Widok artysty (popularne, dyskografia, „O artyście”) | ✅ |
+| Menu kontekstowe wiersza (graj, dodaj do kolejki, polub, przejdź do albumu/artysty) | ✅ |
+| Okładki z ekstrakcją koloru (paleta jak w Spotify) | ✅ |
+
+**Funkcje**
+
 - **Logowanie przez Spotify** — OAuth2 Authorization Code + PKCE. Bez client secreta, bez serwera
   pośredniczącego: Rustify odpala przeglądarkę i odbiera kod na własnym loopbacku
   (`http://127.0.0.1:8888/callback`). Token trafia do pliku tylko dla Ciebie (`0600`).
-- **Twoja biblioteka** — playlisty, „Polubione utwory”, okładki, opisy, liczniki utworów.
-- **Widok playlisty** — duży nagłówek, czasy trwania, lista utworów, podświetlenie aktualnie
-  granej piosenki, klik w wiersz = graj od tego miejsca.
-- **Szukanie** — utwory, albumy i artyści, z filtrami (Wszystko / Utwory / Albumy / Artyści).
+- **Biblioteka** — playlisty, albumy, obserwowani artyści, „Polubione utwory”, liczniki, opisy.
+- **Playlista** — duży nagłówek, czas trwania całości, tabela z numerem, okładką, albumem i datą
+  dodania; klik w wiersz gra od tego miejsca, serce polubia utwór bez wychodzenia z widoku.
+- **Album i artysta** — pełne widoki z gradientem w kolorze okładki, popularnymi utworami,
+  dyskografią i sekcją „O artyście”.
+- **Szukanie** — utwory, albumy i artyści z filtrami oraz kafelkami „Przeglądaj wszystko”.
+- **Kolejka** — prawy panel pokazuje, co leci dalej; „Dodaj do kolejki” z każdego wiersza.
 - **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność,
-  shuffle, repeat, wybór urządzenia Spotify (Connect).
+  shuffle, repeat, wybór urządzenia Spotify (Connect), serce.
 - **Sterowanie każdym urządzeniem** — telefon, głośnik, konsola: Rustify jest pilotem do Twojego
   konta, a postęp odtwarzania jest wygładzany lokalnie między odpytaniami API.
-- **Tryb demo** — pełny interfejs na wymyślonych danych, bez konta i bez internetu.
+- **Tryb demo** — pełny interfejs na wymyślonych danych (playlisty, albumy, artyści), bez konta.
 - **Zero zależności od przeglądarki** — egui + `glow` (OpenGL). Build ~13 MB, start < 0,5 s.
 
 Wszystkie ikony (play, next, shuffle, repeat, serce, głośnik…) są rysowane od zera prymitywami
-egui — żadnego fontu z ikonami ani SVG.
+egui — żadnego fontu z ikonami ani SVG. Gradienty nagłówków liczy `src/palette.rs`: bierze okładkę,
+próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 
 ## Czego jeszcze nie ma (roadmap)
 
 - [ ] Odtwarzanie **w samym Rustify** (wbudowany `librespot` → Rustify jako urządzenie Connect,
       bez otwierania oficjalnej aplikacji)
-- [ ] Kolejka i „następne w kolejce”
-- [ ] Albumy i profile artystów jako osobne widoki
-- [ ] Wyszukiwanie na żywo (obecnie: po Enter)
-- [ ] Ulubione utwory jednym kliknięciem z paska odtwarzania
+- [ ] Wyszukiwanie na żywo w trakcie pisania (obecnie: po Enter)
+- [ ] Podcasty i odcinki (Web API już je zwraca, brakuje widoków)
+- [ ] Tworzenie i edycja playlist w aplikacji
+- [ ] Wysuwane menu „⋯” przy nagłówku playlisty (na razie menu jest na wierszach)
 - [ ] Pamiętanie rozmiaru okna i ostatniego widoku
 - [ ] Wersje w Releases (instalator Windows, AppImage, `.tar.gz`)
 
@@ -115,15 +139,16 @@ src/
 ├── net.rs               # „runtime”: wątki w tle + kanał eventów do UI
 ├── state.rs             # nawigacja, model playera, cache widoków
 ├── config.rs            # config.json + token.json
-├── demo.rs              # wymyślone dane do trybu demo
+├── demo.rs              # wymyślone dane do trybu demo (playlisty, albumy, artyści)
+├── palette.rs           # kolor akcentu wyciągnięty z okładki
 ├── spotify/
 │   ├── auth.rs          # PKCE, serwer loopback, wymiana/odświeżanie tokenu
 │   ├── client.rs        # blocking klient Web API (endpointy, błędy po polsku)
 │   └── models.rs        # modele JSON
 └── ui/
     ├── theme.rs         # paleta i styl egui
-    ├── widgets.rs       # rysowane ikony, okładki, karty, lista utworów, paski
-    └── views/           # login, home, search, playlist, library
+    ├── widgets.rs       # rysowane ikony, okładki, karty, tabela utworów, gradienty, paski
+    └── views/           # login, home, search, playlist, album, artist, library, now_playing
 ```
 
 Zasady, których się trzymam:
