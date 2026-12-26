@@ -1,0 +1,53 @@
+[package]
+name = "rustify"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Rustify — a native, lightweight Spotify client written in Rust"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/rejson59/Rustify"
+default-run = "rustify"
+
+[dependencies]
+# --- UI: egui via eframe, GL backend (lighter + faster to build than wgpu) ---
+eframe = { version = "0.38", default-features = false, features = [
+    "glow",
+    "default_fonts",
+    "system_fonts",
+    "wayland",
+    "x11",
+    "clipboard",
+    "links",
+] }
+egui_extras = { version = "0.38", default-features = false, features = [
+    "http",
+    "image",
+    "file",
+] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+# --- HTTP / API ---
+reqwest = { version = "0.12", default-features = false, features = [
+    "blocking",
+    "json",
+    "rustls-tls",
+    "charset",
+    "http2",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# --- Auth (OAuth2 PKCE) ---
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 1
