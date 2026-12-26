@@ -18,7 +18,9 @@ use crate::state::{
     Home, Library, LibraryFilter, LibrarySort, Nav, Player, Repeat, Search, Toast, View,
 };
 use crate::ui::theme;
-use crate::ui::views::{album, artist, home, library, login, now_playing, playlist, search};
+use crate::ui::views::{
+    album, artist, home, library, login, now_playing, playlist, search, show,
+};
 use crate::ui::widgets::{self, Icon};
 
 const SIDEBAR_WIDTH: f32 = 316.0;

@@ -253,6 +253,12 @@ pub enum LibrarySort {
     Creator,
 }
 
+impl Default for LibrarySort {
+    fn default() -> Self {
+        LibrarySort::Recent
+    }
+}
+
 impl LibrarySort {
     pub fn label(self) -> &'static str {
         match self {
