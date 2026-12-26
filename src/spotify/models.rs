@@ -36,6 +36,32 @@ pub struct Artist {
     pub images: Vec<Image>,
     #[serde(default)]
     pub genres: Vec<String>,
+    #[serde(default)]
+    pub followers: Option<Followers>,
+    #[serde(default)]
+    pub popularity: Option<u32>,
+    /// Only present on `/artists/{id}/top-tracks`.
+    #[serde(default)]
+    pub uri: String,
+}
+
+impl Artist {
+    pub fn play_uri(&self) -> String {
+        if !self.uri.is_empty() {
+            self.uri.clone()
+        } else {
+            format!("spotify:artist:{}", self.id.clone().unwrap_or_default())
+        }
+    }
+
+    pub fn genres_line(&self) -> String {
+        self.genres
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
 }
 
 impl Artist {
@@ -62,11 +88,86 @@ pub struct Album {
     pub album_type: Option<String>,
     #[serde(default)]
     pub uri: String,
+    /// Only present on `/albums/{id}`.
+    #[serde(default)]
+    pub tracks: Option<Page<Track>>,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub copyrights: Vec<Copyright>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Copyright {
+    #[serde(default)]
+    pub text: String,
 }
 
 impl Album {
     pub fn art(&self) -> Option<String> {
         Image::best(&self.images)
+    }
+
+    pub fn artists_line(&self) -> String {
+        self.artists
+            .iter()
+            .map(|artist| artist.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// `spotify:album:<id>` (Spotify does not always include `uri`)
+    pub fn play_uri(&self) -> String {
+        if !self.uri.is_empty() {
+            self.uri.clone()
+        } else {
+            format!("spotify:album:{}", self.id.clone().unwrap_or_default())
+        }
+    }
+
+    /// The track list of `/albums/{id}`, with the album attached to each track
+    /// so the UI can render covers and album names.
+    pub fn track_list(&self) -> Vec<Track> {
+        let Some(tracks) = &self.tracks else {
+            return Vec::new();
+        };
+        tracks
+            .items
+            .iter()
+            .cloned()
+            .map(|mut track| {
+                if track.album.is_none() {
+                    track.album = Some(Album {
+                        id: self.id.clone(),
+                        name: self.name.clone(),
+                        images: self.images.clone(),
+                        artists: self.artists.clone(),
+                        release_date: self.release_date.clone(),
+                        total_tracks: self.total_tracks,
+                        album_type: self.album_type.clone(),
+                        uri: self.play_uri(),
+                        tracks: None,
+                        label: None,
+                        copyrights: Vec::new(),
+                        genres: Vec::new(),
+                    });
+                }
+                if track.artists.is_empty() {
+                    track.artists = self.artists.clone();
+                }
+                track
+            })
+            .collect()
+    }
+
+    pub fn kind_label(&self) -> &'static str {
+        match self.album_type.as_deref() {
+            Some("single") => "Singel",
+            Some("compilation") => "Kompilacja",
+            _ => "Album",
+        }
     }
 
     pub fn year(&self) -> Option<String> {
@@ -140,6 +241,43 @@ pub fn format_duration(ms: u64) -> String {
     } else {
         format!("{minutes}:{seconds:02}")
     }
+}
+
+/// `4_320_000` -> `"1 godz. 12 min"`, `217_000` -> `"3 min 37 s"`
+pub fn format_total(ms: u64) -> String {
+    let total_seconds = ms / 1000;
+    let hours = total_seconds / 3600;
+    let minutes = (total_seconds % 3600) / 60;
+    if hours > 0 {
+        format!("{hours} godz. {minutes} min")
+    } else if minutes > 0 {
+        format!("{minutes} min {} s", total_seconds % 60)
+    } else {
+        format!("{} s", total_seconds)
+    }
+}
+
+/// `"2026-03-14T10:12:00Z"` -> `"14 mar 2026"`
+pub fn format_added(value: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru",
+    ];
+    let date = value.get(0..10).unwrap_or("");
+    let mut parts = date.split('-');
+    let (Some(year), Some(month), Some(day)) = (parts.next(), parts.next(), parts.next()) else {
+        return String::new();
+    };
+    let Ok(month_index) = month.parse::<usize>() else {
+        return String::new();
+    };
+    let Ok(day) = day.parse::<u32>() else {
+        return String::new();
+    };
+    let month_name = MONTHS
+        .get(month_index.saturating_sub(1))
+        .copied()
+        .unwrap_or("");
+    format!("{day} {month_name} {year}")
 }
 
 /// Spotify's cursor/offset paging wrapper.
@@ -235,6 +373,24 @@ impl Playlist {
         } else {
             self.uri.clone()
         }
+    }
+
+    /// Tracks together with the "added at" timestamps Spotify sends with them.
+    pub fn track_rows(&self) -> Vec<(Track, Option<String>)> {
+        self.tracks
+            .as_ref()
+            .map(|tracks| {
+                tracks
+                    .items
+                    .iter()
+                    .filter_map(|item| {
+                        item.track
+                            .clone()
+                            .map(|track| (track, item.added_at.clone()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 
@@ -352,6 +508,35 @@ pub struct PlayHistory {
 pub struct RecentlyPlayed {
     #[serde(default)]
     pub items: Vec<PlayHistory>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SavedAlbum {
+    #[serde(default)]
+    pub added_at: Option<String>,
+    #[serde(default)]
+    pub album: Option<Album>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FollowedArtists {
+    #[serde(default)]
+    pub artists: Option<Page<Artist>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TopTracks {
+    #[serde(default)]
+    pub tracks: Vec<Track>,
+}
+
+/// `/me/player/queue`
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct QueueState {
+    #[serde(default)]
+    pub currently_playing: Option<Track>,
+    #[serde(default)]
+    pub queue: Vec<Track>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

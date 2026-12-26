@@ -6,7 +6,9 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use eframe::egui;
 
 use crate::spotify::auth::StoredToken;
-use crate::spotify::{Device, PlaybackState, Playlist, SearchResults, Track, UserProfile};
+use crate::spotify::{
+    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Track, UserProfile,
+};
 
 #[derive(Debug)]
 pub enum Event {
@@ -23,6 +25,15 @@ pub enum Event {
     LikedSongs(Vec<Track>),
     Recent(Vec<Track>),
     Search(String, SearchResults),
+    Album(Box<Album>),
+    Artist(Box<Artist>),
+    ArtistTopTracks(String, Vec<Track>),
+    ArtistAlbums(String, Vec<Album>),
+    SavedAlbums(Vec<Album>),
+    FollowedArtists(Vec<Artist>),
+    Queue(Vec<Track>),
+    /// Accent colour extracted from a cover (`url`, `colour`).
+    Palette(String, egui::Color32),
     Playback(Option<PlaybackState>),
     Devices(Vec<Device>),
     /// A control command (play/pause/seek/…) finished successfully.

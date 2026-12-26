@@ -1,11 +1,14 @@
-//! The application itself: layout (sidebar / top bar / content / player bar),
-//! event handling and every user action.
+//! The application: Spotify's layout (global nav, library sidebar, content card,
+//! now-playing panel, player bar), event handling and every user action.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke};
+use eframe::egui::{
+    self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke,
+};
 
 use crate::config::{self, Config};
 use crate::demo;
@@ -13,10 +16,15 @@ use crate::net::{Event, Net};
 use crate::spotify::auth;
 use crate::spotify::models::{format_duration, Track};
 use crate::spotify::Spotify;
-use crate::state::{Home, Library, Nav, Player, Repeat, Search, Toast, View};
+use crate::state::{Home, Library, LibraryFilter, Nav, Player, Repeat, Search, Toast, View};
 use crate::ui::theme;
-use crate::ui::views::{home, library, login, playlist, search};
+use crate::ui::views::{
+    album, artist, home, library, login, now_playing, playlist, search,
+};
 use crate::ui::widgets::{self, Icon};
+
+const SIDEBAR_WIDTH: f32 = 316.0;
+const RIGHT_PANEL_WIDTH: f32 = 320.0;
 
 pub struct Rustify {
     net: Net,
@@ -36,15 +44,22 @@ pub struct Rustify {
     search: Search,
     search_filter: search::Filter,
     devices: Vec<crate::spotify::models::Device>,
+    queue: Vec<Track>,
 
     player: Player,
     nav: Nav,
     toasts: Vec<Toast>,
 
+    /// Accent colours extracted from cover art (same idea as Spotify's palette).
+    palettes: HashMap<String, Color32>,
+    pending_palettes: HashSet<String>,
+
     show_settings: bool,
     show_devices: bool,
+    show_right_panel: bool,
     settings_client_id: String,
     settings_port: String,
+    top_search: String,
 
     last_playback_poll: Instant,
     last_volume_push: Instant,
@@ -77,13 +92,18 @@ impl Rustify {
             search: Search::default(),
             search_filter: search::Filter::All,
             devices: Vec::new(),
+            queue: Vec::new(),
             player: Player::default(),
             nav: Nav::default(),
             toasts: Vec::new(),
+            palettes: HashMap::new(),
+            pending_palettes: HashSet::new(),
             show_settings: false,
             show_devices: false,
+            show_right_panel: true,
             settings_client_id: config.client_id().unwrap_or_default(),
             settings_port: config.port().to_string(),
+            top_search: String::new(),
             last_playback_poll: Instant::now(),
             last_volume_push: Instant::now(),
             demo_queue: Vec::new(),
@@ -127,6 +147,8 @@ impl Rustify {
         };
         self.library.loading_playlists = true;
         self.library.loading_liked = true;
+        self.library.loading_albums = true;
+        self.library.loading_artists = true;
 
         let job = spotify.clone();
         self.net.spawn(move |_| match job.me() {
@@ -143,6 +165,18 @@ impl Rustify {
         let job = spotify.clone();
         self.net.spawn(move |_| match job.liked_songs() {
             Ok(tracks) => Some(Event::LikedSongs(tracks)),
+            Err(_) => None,
+        });
+
+        let job = spotify.clone();
+        self.net.spawn(move |_| match job.saved_albums() {
+            Ok(albums) => Some(Event::SavedAlbums(albums)),
+            Err(_) => None,
+        });
+
+        let job = spotify.clone();
+        self.net.spawn(move |_| match job.followed_artists() {
+            Ok(artists) => Some(Event::FollowedArtists(artists)),
             Err(_) => None,
         });
 
@@ -166,7 +200,11 @@ impl Rustify {
             Err(_) => None,
         });
 
-        let _ = spotify;
+        let job = spotify;
+        self.net.spawn(move |_| match job.queue() {
+            Ok(state) => Some(Event::Queue(state.queue)),
+            Err(_) => None,
+        });
     }
 
     fn start_demo(&mut self) {
@@ -177,16 +215,23 @@ impl Rustify {
         self.library.playlists = demo::playlists();
         self.library.loading_playlists = false;
         self.library.loading_liked = false;
+        self.library.loading_albums = false;
+        self.library.loading_artists = false;
         self.library.liked = Some(demo::liked_songs());
-        for playlist in &self.library.playlists {
-            if let Some(detail) = demo::playlist(&playlist.id) {
-                self.library.details.insert(playlist.id.clone(), detail);
-            }
-        }
         self.home.recent = demo::recently_played();
         self.home.loaded = true;
         self.devices = demo::devices();
         self.player.apply(Some(demo::now_playing()));
+        self.queue = demo::recently_played().into_iter().skip(1).collect();
+        self.demo_queue = demo::liked_songs();
+        self.demo_index = 0;
+
+        for summary in demo::playlists() {
+            if let Some(detail) = demo::playlist(&summary.id) {
+                self.library.details.insert(summary.id.clone(), detail);
+            }
+        }
+
         self.liked_view = Some(playlist::liked_playlist(
             self.library.liked.clone().unwrap_or_default(),
         ));
@@ -208,6 +253,9 @@ impl Rustify {
         self.home = Home::default();
         self.player = Player::default();
         self.devices.clear();
+        self.queue.clear();
+        self.palettes.clear();
+        self.pending_palettes.clear();
         self.nav = Nav::default();
         self.login.waiting = false;
         self.login.error = None;
@@ -324,6 +372,35 @@ impl Rustify {
                 Event::Playlist(playlist) => {
                     self.library.details.insert(playlist.id.clone(), *playlist);
                 }
+                Event::Album(album) => {
+                    if let Some(id) = album.id.clone() {
+                        self.library.album_details.insert(id, *album);
+                    }
+                }
+                Event::Artist(artist) => {
+                    if let Some(id) = artist.id.clone() {
+                        self.library.artist_details.insert(id, *artist);
+                    }
+                }
+                Event::ArtistTopTracks(id, tracks) => {
+                    self.library.artist_top_tracks.insert(id, tracks);
+                }
+                Event::ArtistAlbums(id, albums) => {
+                    self.library.artist_albums.insert(id, albums);
+                }
+                Event::SavedAlbums(albums) => {
+                    self.library.albums = albums;
+                    self.library.loading_albums = false;
+                }
+                Event::FollowedArtists(artists) => {
+                    self.library.artists = artists;
+                    self.library.loading_artists = false;
+                }
+                Event::Queue(tracks) => self.queue = tracks,
+                Event::Palette(url, color) => {
+                    self.pending_palettes.remove(&url);
+                    self.palettes.insert(url, color);
+                }
                 Event::LikedSongs(tracks) => {
                     self.library.loading_liked = false;
                     self.liked_view = Some(playlist::liked_playlist(tracks.clone()));
@@ -359,8 +436,13 @@ impl Rustify {
         let Some(spotify) = self.spotify.clone() else {
             return;
         };
-        self.net.spawn(move |_| match spotify.playback() {
+        let job = spotify.clone();
+        self.net.spawn(move |_| match job.playback() {
             Ok(state) => Some(Event::Playback(state)),
+            Err(_) => None,
+        });
+        self.net.spawn(move |_| match spotify.queue() {
+            Ok(state) => Some(Event::Queue(state.queue)),
             Err(_) => None,
         });
     }
@@ -386,8 +468,15 @@ impl Rustify {
 
     fn navigate(&mut self, view: View) {
         self.nav.open(view);
-        if let View::Playlist(id) = self.nav.current() {
-            self.ensure_playlist(&id);
+        self.load_current_view();
+    }
+
+    fn load_current_view(&mut self) {
+        match self.nav.current() {
+            View::Playlist(id) => self.ensure_playlist(&id),
+            View::Album(id) => self.ensure_album(&id),
+            View::Artist(id) => self.ensure_artist(&id),
+            _ => {}
         }
     }
 
@@ -409,6 +498,94 @@ impl Rustify {
             Ok(playlist) => Some(Event::Playlist(Box::new(playlist))),
             Err(error) => Some(Event::Error(error.to_string())),
         });
+    }
+
+    fn ensure_album(&mut self, id: &str) {
+        if self.demo || self.library.album_details.contains_key(id) || id.is_empty() {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        let wanted = id.to_string();
+        self.net.spawn(move |_| match spotify.album(&wanted) {
+            Ok(album) => Some(Event::Album(Box::new(album))),
+            Err(error) => Some(Event::Error(error.to_string())),
+        });
+    }
+
+    fn ensure_artist(&mut self, id: &str) {
+        if self.demo || id.is_empty() {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+
+        if !self.library.artist_details.contains_key(id) {
+            let wanted = id.to_string();
+            let job = spotify.clone();
+            self.net.spawn(move |_| match job.artist(&wanted) {
+                Ok(artist) => Some(Event::Artist(Box::new(artist))),
+                Err(error) => Some(Event::Error(error.to_string())),
+            });
+        }
+
+        if !self.library.artist_top_tracks.contains_key(id) {
+            let wanted = id.to_string();
+            let job = spotify.clone();
+            self.net
+                .spawn(move |_| match job.artist_top_tracks(&wanted) {
+                    Ok(tracks) => Some(Event::ArtistTopTracks(wanted, tracks)),
+                    Err(_) => None,
+                });
+        }
+
+        if !self.library.artist_albums.contains_key(id) {
+            let wanted = id.to_string();
+            self.net.spawn(move |_| match spotify.artist_albums(&wanted) {
+                Ok(albums) => Some(Event::ArtistAlbums(wanted, albums)),
+                Err(_) => None,
+            });
+        }
+    }
+
+    fn open_album(&mut self, id: String) {
+        if id.is_empty() {
+            return;
+        }
+        self.navigate(View::Album(id));
+    }
+
+    fn open_artist(&mut self, id: String) {
+        if id.is_empty() {
+            return;
+        }
+        self.navigate(View::Artist(id));
+    }
+
+    /// The accent colour behind a hero header, extracted from the cover.
+    fn hero_color(&mut self, art: Option<String>, seed: &str) -> Color32 {
+        let Some(url) = art else {
+            return crate::palette::fallback(seed);
+        };
+        if let Some(color) = self.palettes.get(&url) {
+            return *color;
+        }
+        if self.demo || self.pending_palettes.contains(&url) {
+            return crate::palette::fallback(seed);
+        }
+
+        self.pending_palettes.insert(url.clone());
+        let job_url = url.clone();
+        self.net.spawn(move |_| {
+            let http = crate::spotify::client::build_http().ok()?;
+            let bytes = http.get(&job_url).send().ok()?.bytes().ok()?;
+            let color = crate::palette::dominant(&bytes)?;
+            Some(Event::Palette(job_url, color))
+        });
+
+        crate::palette::fallback(seed)
     }
 
     fn toggle_play(&mut self) {
@@ -533,6 +710,11 @@ impl Rustify {
     }
 
     fn play_playlist(&mut self, id: &str, offset: Option<usize>) {
+        if id == "liked" {
+            self.play_liked();
+            return;
+        }
+
         if let Some(playlist) = self.library.playlist(id) {
             let tracks = playlist.tracks();
             let start = offset.unwrap_or(0);
@@ -546,16 +728,87 @@ impl Rustify {
             }
         }
 
-        if self.demo || id == "liked" {
+        if self.demo {
             return;
         }
-
         let Some(spotify) = self.spotify.clone() else {
             return;
         };
         let uri = format!("spotify:playlist:{id}");
         let offset = offset.map(|value| value as u32);
         self.run_action(move || spotify.play_context(&uri, offset));
+    }
+
+    fn play_album(&mut self, id: &str, offset: Option<usize>) {
+        if let Some(album) = self.library.album(id) {
+            let tracks = album.track_list();
+            let start = offset.unwrap_or(0);
+            if let Some(track) = tracks.get(start).cloned() {
+                self.demo_queue = tracks;
+                self.demo_index = start;
+                self.player.duration_ms = track.duration_ms;
+                self.player.track = Some(track);
+                self.player.is_playing = true;
+                self.player.set_position(0);
+            }
+        }
+
+        if self.demo {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        let uri = format!("spotify:album:{id}");
+        let offset = offset.map(|value| value as u32);
+        self.run_action(move || spotify.play_context(&uri, offset));
+    }
+
+    fn play_artist_top(&mut self, id: &str) {
+        let mut uris: Vec<String> = self
+            .library
+            .artist_top_tracks
+            .get(id)
+            .map(|tracks| {
+                tracks
+                    .iter()
+                    .map(|track| track.uri.clone())
+                    .filter(|uri| !uri.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        if uris.is_empty() {
+            if let Some(tracks) = self.library.artist_top_tracks.get(id) {
+                if let Some(first) = tracks.first().cloned() {
+                    self.player.duration_ms = first.duration_ms;
+                    self.player.track = Some(first);
+                    self.player.is_playing = true;
+                    self.player.set_position(0);
+                }
+            }
+            return;
+        }
+
+        if let Some(tracks) = self.library.artist_top_tracks.get(id) {
+            self.demo_queue = tracks.clone();
+            self.demo_index = 0;
+            if let Some(first) = tracks.first().cloned() {
+                self.player.duration_ms = first.duration_ms;
+                self.player.track = Some(first);
+                self.player.is_playing = true;
+                self.player.set_position(0);
+            }
+        }
+
+        if self.demo {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        uris.truncate(20);
+        self.run_action(move || spotify.play_uris(&uris, None));
     }
 
     fn play_track(&mut self, track: Track) {
@@ -605,12 +858,66 @@ impl Rustify {
         self.run_action(move || spotify.play_uris(&uris, None));
     }
 
+    fn toggle_like_track(&mut self, track: &Track) {
+        let Some(id) = track.id.clone() else {
+            return;
+        };
+        let now_saved = !self.library.is_track_liked(&id);
+
+        match self.library.liked.as_mut() {
+            Some(liked) => {
+                if now_saved {
+                    if !liked.iter().any(|item| item.id.as_deref() == Some(id.as_str())) {
+                        liked.insert(0, track.clone());
+                    }
+                } else {
+                    liked.retain(|item| item.id.as_deref() != Some(id.as_str()));
+                }
+            }
+            None => {
+                if now_saved {
+                    self.library.liked = Some(vec![track.clone()]);
+                }
+            }
+        }
+
+        self.liked_view = Some(playlist::liked_playlist(
+            self.library.liked.clone().unwrap_or_default(),
+        ));
+
+        if self.demo {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        self.run_action(move || spotify.set_saved(&id, now_saved));
+    }
+
+    fn add_to_queue(&mut self, track: &Track) {
+        if self.demo {
+            self.queue.push(track.clone());
+            self.toast("Dodano do kolejki.", false);
+            return;
+        }
+        let uri = track.uri.clone();
+        if uri.is_empty() {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        self.run_action(move || spotify.add_to_queue(&uri));
+        self.toast("Dodano do kolejki.", false);
+    }
+
     fn submit_search(&mut self, query: String) {
         if query.trim().is_empty() {
             return;
         }
         self.search.query = query.clone();
         self.search.submitted = query.clone();
+        self.top_search = query.clone();
         if !matches!(self.nav.current(), View::Search) {
             self.navigate(View::Search);
         }
@@ -632,6 +939,40 @@ impl Rustify {
                 Err(error) => Some(Event::Error(error.to_string())),
             }
         });
+    }
+
+    fn set_library_filter(&mut self, filter: LibraryFilter) {
+        self.library.filter = filter;
+
+        if self.demo || self.spotify.is_none() {
+            return;
+        }
+
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+
+        match filter {
+            LibraryFilter::Albums => {
+                if self.library.albums.is_empty() && !self.library.loading_albums {
+                    self.library.loading_albums = true;
+                    self.net.spawn(move |_| match spotify.saved_albums() {
+                        Ok(albums) => Some(Event::SavedAlbums(albums)),
+                        Err(_) => None,
+                    });
+                }
+            }
+            LibraryFilter::Artists => {
+                if self.library.artists.is_empty() && !self.library.loading_artists {
+                    self.library.loading_artists = true;
+                    self.net.spawn(move |_| match spotify.followed_artists() {
+                        Ok(artists) => Some(Event::FollowedArtists(artists)),
+                        Err(_) => None,
+                    });
+                }
+            }
+            LibraryFilter::Playlists => {}
+        }
     }
 
     // -------------------------------------------------------------------- UI
@@ -665,14 +1006,16 @@ impl Rustify {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_centered(|ui| {
             let back_color = if self.nav.can_back() {
                 theme::TEXT
             } else {
                 theme::TEXT_FAINT
             };
             if widgets::icon_button(ui, Icon::Back, 30.0, back_color, "Wstecz").clicked() {
-                self.nav.back();
+                if self.nav.back() {
+                    self.load_current_view();
+                }
             }
             let forward_color = if self.nav.can_forward() {
                 theme::TEXT
@@ -680,26 +1023,51 @@ impl Rustify {
                 theme::TEXT_FAINT
             };
             if widgets::icon_button(ui, Icon::Forward, 30.0, forward_color, "Dalej").clicked() {
-                self.nav.forward();
+                if self.nav.forward() {
+                    self.load_current_view();
+                }
             }
 
-            ui.add_space(6.0);
-            if let Some(profile) = &self.profile {
-                if self.demo {
-                    ui.label(
-                        RichText::new("TRYB DEMO")
-                            .size(10.0)
-                            .strong()
-                            .color(theme::GREEN),
-                    );
-                } else if profile.is_premium() {
-                    ui.label(
-                        RichText::new("PREMIUM")
-                            .size(10.0)
-                            .strong()
-                            .color(theme::TEXT_FAINT),
-                    );
-                }
+            ui.add_space(8.0);
+
+            // --- global search box (like Spotify's) ------------------------
+            if self.profile.is_some() {
+                let width = (ui.available_width() * 0.42).clamp(220.0, 420.0);
+                egui::Frame::new()
+                    .fill(theme::SURFACE_2)
+                    .corner_radius(CornerRadius::same(99))
+                    .inner_margin(Margin::symmetric(14, 8))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (icon_rect, _) = ui
+                                .allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                            widgets::paint_icon(
+                                ui.painter(),
+                                icon_rect,
+                                Icon::Search,
+                                theme::TEXT_MUTED,
+                            );
+                            ui.add_space(4.0);
+                            let response = ui.add(
+                                egui::TextEdit::singleline(&mut self.top_search)
+                                    .frame(egui::Frame::NONE)
+                                    .hint_text(
+                                        RichText::new("Co chcesz odtworzyć?")
+                                            .size(13.0)
+                                            .color(theme::TEXT_FAINT),
+                                    )
+                                    .desired_width(width - 60.0),
+                            );
+                            if response.lost_focus()
+                                && ui.input(|input| input.key_pressed(egui::Key::Enter))
+                            {
+                                let query = self.top_search.clone();
+                                if !query.trim().is_empty() {
+                                    self.submit_search(query);
+                                }
+                            }
+                        });
+                    });
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -712,23 +1080,34 @@ impl Rustify {
                 let response = widgets::avatar(ui, art.as_deref(), 30.0, &name);
                 if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Konto i ustawienia")
                     .clicked()
                 {
                     self.show_settings = true;
                 }
 
-                ui.add_space(6.0);
-                let device_label = self
-                    .player
-                    .device
-                    .as_ref()
-                    .map(|device| device.name.clone())
-                    .unwrap_or_else(|| "Brak urządzenia".to_string());
+                ui.add_space(4.0);
+
+                if self.demo {
+                    ui.label(
+                        RichText::new("TRYB DEMO")
+                            .size(10.0)
+                            .strong()
+                            .color(theme::GREEN),
+                    );
+                    ui.add_space(4.0);
+                }
 
                 let button = egui::Button::new(
-                    RichText::new(device_label)
-                        .size(12.0)
-                        .color(theme::TEXT_MUTED),
+                    RichText::new(
+                        self.player
+                            .device
+                            .as_ref()
+                            .map(|device| device.name.clone())
+                            .unwrap_or_else(|| "Brak urządzenia".to_string()),
+                    )
+                    .size(12.0)
+                    .color(theme::TEXT_MUTED),
                 )
                 .fill(theme::SURFACE_2)
                 .stroke(Stroke::NONE)
@@ -746,41 +1125,11 @@ impl Rustify {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
-            widgets::paint_icon(ui.painter(), rect, Icon::Spotify, theme::GREEN);
-            ui.add_space(2.0);
             ui.label(
-                RichText::new("Rustify")
-                    .size(18.0)
+                RichText::new("Twoja biblioteka")
+                    .size(15.0)
                     .strong()
                     .color(theme::TEXT),
-            );
-        });
-
-        ui.add_space(12.0);
-
-        let current = self.nav.current();
-
-        if widgets::nav_item(ui, Icon::HomeFilled, "Start", current == View::Home).clicked() {
-            self.navigate(View::Home);
-        }
-        if widgets::nav_item(ui, Icon::Search, "Szukaj", current == View::Search).clicked() {
-            self.navigate(View::Search);
-        }
-        if widgets::nav_item(ui, Icon::Library, "Biblioteka", current == View::Library).clicked() {
-            self.navigate(View::Library);
-        }
-
-        ui.add_space(10.0);
-        widgets::divider(ui);
-        ui.add_space(8.0);
-
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("TWOJA BIBLIOTEKA")
-                    .size(10.5)
-                    .strong()
-                    .color(theme::TEXT_FAINT),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::icon_button(ui, Icon::Plus, 24.0, theme::TEXT_MUTED, "Odśwież")
@@ -795,204 +1144,352 @@ impl Rustify {
             });
         });
 
-        let mut open_playlist: Option<String> = None;
-        let mut open_liked = false;
+        ui.add_space(8.0);
 
-        let liked_selected = matches!(current, View::Liked);
-        let rows_height = (ui.available_height() - 64.0).max(120.0);
+        ui.horizontal(|ui| {
+            for (filter, label) in [
+                (LibraryFilter::Playlists, "Playlisty"),
+                (LibraryFilter::Albums, "Albumy"),
+                (LibraryFilter::Artists, "Artyści"),
+            ] {
+                if widgets::pill(ui, label, self.library.filter == filter).clicked() {
+                    self.set_library_filter(filter);
+                }
+            }
+        });
+
+        ui.add_space(6.0);
+
+        let current = self.nav.current();
+        let mut navigate: Option<View> = None;
+
+        let rows_height = (ui.available_height() - 12.0).max(120.0);
         egui::ScrollArea::vertical()
             .max_height(rows_height)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                if widgets::sidebar_row(
-                    ui,
-                    "Polubione utwory",
-                    "Playlista",
-                    None,
-                    "Polubione utwory",
-                    liked_selected,
-                )
-                .clicked()
-                {
-                    open_liked = true;
-                }
-
-                for playlist in &self.library.playlists {
-                    let selected = current.is_playlist(&playlist.id);
-                    let subtitle = format!("Playlista • {}", playlist.owner.name());
-                    if widgets::sidebar_row(
-                        ui,
-                        &playlist.name,
-                        &subtitle,
-                        playlist.art().as_deref(),
-                        &playlist.name,
-                        selected,
-                    )
-                    .clicked()
-                    {
-                        open_playlist = Some(playlist.id.clone());
-                    }
-                }
-            });
-
-        if open_liked {
-            self.navigate(View::Liked);
-        }
-        if let Some(id) = open_playlist {
-            self.navigate(View::Playlist(id));
-        }
-
-        // User chip at the very bottom.
-        ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-            let name = self
-                .profile
-                .as_ref()
-                .map(|profile| profile.name())
-                .unwrap_or_default();
-            let art = self.profile.as_ref().and_then(|profile| profile.art());
-            let premium = self
-                .profile
-                .as_ref()
-                .map(|profile| profile.is_premium())
-                .unwrap_or(false);
-
-            ui.horizontal(|ui| {
-                widgets::avatar(ui, art.as_deref(), 30.0, &name);
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(if name.is_empty() {
-                            "Niezalogowany"
-                        } else {
-                            &name
-                        })
-                        .size(12.5)
-                        .strong()
-                        .color(theme::TEXT),
-                    );
-                    ui.label(
-                        RichText::new(if premium { "Premium" } else { "Darmowe" })
-                            .size(10.5)
-                            .color(theme::TEXT_FAINT),
-                    );
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if widgets::icon_button(ui, Icon::More, 26.0, theme::TEXT_MUTED, "Ustawienia")
+                match self.library.filter {
+                    LibraryFilter::Playlists => {
+                        let liked_selected = matches!(current, View::Liked);
+                        let liked_count = self
+                            .library
+                            .liked
+                            .as_ref()
+                            .map(|tracks| tracks.len())
+                            .unwrap_or(0);
+                        if widgets::library_item(
+                            ui,
+                            "Polubione utwory",
+                            &format!("Playlista • {liked_count} utworów"),
+                            None,
+                            "Polubione utwory",
+                            false,
+                            liked_selected,
+                        )
                         .clicked()
-                    {
-                        self.show_settings = true;
+                        {
+                            navigate = Some(View::Liked);
+                        }
+
+                        for playlist in &self.library.playlists {
+                            let selected = current.is_playlist(&playlist.id);
+                            if widgets::library_item(
+                                ui,
+                                &playlist.name,
+                                &format!("Playlista • {}", playlist.owner.name()),
+                                playlist.art().as_deref(),
+                                &playlist.name,
+                                false,
+                                selected,
+                            )
+                            .clicked()
+                            {
+                                navigate = Some(View::Playlist(playlist.id.clone()));
+                            }
+                        }
+
+                        if self.library.playlists.is_empty() && self.library.loading_playlists {
+                            widgets::loading_rows(ui, 4);
+                        }
                     }
-                });
+                    LibraryFilter::Albums => {
+                        for album in &self.library.albums {
+                            let selected = matches!(&current, View::Album(id) if Some(id) == album.id.as_ref());
+                            if widgets::library_item(
+                                ui,
+                                &album.name,
+                                &format!("Album • {}", album.artists_line()),
+                                album.art().as_deref(),
+                                &album.name,
+                                false,
+                                selected,
+                            )
+                            .clicked()
+                            {
+                                if let Some(id) = &album.id {
+                                    navigate = Some(View::Album(id.clone()));
+                                }
+                            }
+                        }
+                        if self.library.albums.is_empty() {
+                            widgets::loading_rows(ui, 3);
+                        }
+                    }
+                    LibraryFilter::Artists => {
+                        for artist in &self.library.artists {
+                            let selected = matches!(&current, View::Artist(id) if Some(id) == artist.id.as_ref());
+                            if widgets::library_item(
+                                ui,
+                                &artist.name,
+                                "Artysta",
+                                artist.art().as_deref(),
+                                &artist.name,
+                                true,
+                                selected,
+                            )
+                            .clicked()
+                            {
+                                if let Some(id) = &artist.id {
+                                    navigate = Some(View::Artist(id.clone()));
+                                }
+                            }
+                        }
+                        if self.library.artists.is_empty() {
+                            widgets::loading_rows(ui, 3);
+                        }
+                    }
+                }
             });
-            ui.add_space(4.0);
-        });
+
+        if let Some(view) = navigate {
+            self.navigate(view);
+        }
     }
 
     fn content(&mut self, ui: &mut egui::Ui) {
         let view = self.nav.current();
         let current_track = self.player.current_track_id();
         let playing = self.player.is_playing;
+        let liked = self.library.liked_ids();
+
+        // Accent colour for the header gradient (needs &mut self, so before the UI).
+        let hero_color = match &view {
+            View::Playlist(id) => {
+                let art = self
+                    .library
+                    .playlist(id)
+                    .and_then(|playlist| playlist.art())
+                    .or_else(|| {
+                        self.library
+                            .summary(id)
+                            .and_then(|playlist| playlist.art())
+                    });
+                let seed = self
+                    .library
+                    .playlist(id)
+                    .map(|playlist| playlist.name.clone())
+                    .or_else(|| self.library.summary(id).map(|p| p.name.clone()))
+                    .unwrap_or_else(|| "Playlista".to_string());
+                Some(self.hero_color(art, &seed))
+            }
+            View::Album(id) => {
+                let art = self
+                    .library
+                    .album(id)
+                    .and_then(|album| album.art());
+                let seed = self
+                    .library
+                    .album(id)
+                    .map(|album| album.name.clone())
+                    .unwrap_or_else(|| "Album".to_string());
+                Some(self.hero_color(art, &seed))
+            }
+            View::Artist(id) => {
+                let art = self.library.artist(id).and_then(|artist| artist.art());
+                let seed = self
+                    .library
+                    .artist(id)
+                    .map(|artist| artist.name.clone())
+                    .unwrap_or_else(|| "Artysta".to_string());
+                Some(self.hero_color(art, &seed))
+            }
+            View::Liked => Some(crate::palette::fallback("Polubione utwory")),
+            _ => None,
+        };
 
         let mut playlist_action: Option<playlist::PlaylistAction> = None;
+        let mut album_action: Option<album::AlbumAction> = None;
+        let mut artist_action: Option<artist::ArtistAction> = None;
         let mut home_action: Option<home::HomeAction> = None;
         let mut search_action: Option<search::SearchAction> = None;
         let mut library_action: Option<library::LibraryAction> = None;
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| match &view {
-                View::Home => {
-                    let name = self
-                        .profile
-                        .as_ref()
-                        .map(|profile| profile.name())
-                        .unwrap_or_default();
-                    home_action = home::show(
-                        ui,
-                        home::HomeData {
-                            name,
-                            playlists: &self.library.playlists,
-                            recent: &self.home.recent,
-                            liked_count: self
-                                .library
-                                .liked
-                                .as_ref()
-                                .map(|tracks| tracks.len())
-                                .unwrap_or(0),
-                            loading: self.library.loading_playlists,
-                            demo: self.demo,
-                        },
-                    );
+            .show(ui, |ui| {
+                if let Some(color) = hero_color {
+                    paint_header_gradient(ui, color);
                 }
-                View::Search => {
-                    let mut query = std::mem::take(&mut self.search.query);
-                    let mut filter = self.search_filter;
-                    let results = self.search.results.take();
-                    search_action = search::show(
-                        ui,
-                        search::SearchState {
-                            query: &mut query,
-                            filter: &mut filter,
-                            results: results.as_ref(),
-                            loading: self.search.loading,
-                        },
-                    );
-                    self.search.query = query;
-                    self.search_filter = filter;
-                    self.search.results = results;
-                }
-                View::Library => {
-                    library_action = library::show(
-                        ui,
-                        library::LibraryData {
-                            playlists: &self.library.playlists,
-                            liked_count: self
-                                .library
-                                .liked
-                                .as_ref()
-                                .map(|tracks| tracks.len())
-                                .unwrap_or(0),
-                            loading: self.library.loading_playlists,
-                        },
-                    );
-                }
-                View::Liked => {
-                    let liked = self.liked_view.take();
-                    if let Some(liked) = &liked {
-                        playlist_action = playlist::show(
+
+                match &view {
+                    View::Home => {
+                        let name = self
+                            .profile
+                            .as_ref()
+                            .map(|profile| profile.name())
+                            .unwrap_or_default();
+                        home_action = home::show(
                             ui,
-                            playlist::PlaylistData {
-                                playlist: liked,
-                                current: current_track.as_deref(),
-                                playing,
-                                liked: true,
+                            home::HomeData {
+                                name,
+                                playlists: &self.library.playlists,
+                                recent: &self.home.recent,
+                                liked_count: self
+                                    .library
+                                    .liked
+                                    .as_ref()
+                                    .map(|tracks| tracks.len())
+                                    .unwrap_or(0),
+                                loading: self.library.loading_playlists,
+                                demo: self.demo,
                             },
                         );
-                    } else {
-                        widgets::loading_rows(ui, 8);
                     }
-                    self.liked_view = liked;
-                }
-                View::Playlist(id) => {
-                    let cached = self.library.playlist(id).cloned();
-                    match &cached {
-                        Some(item) => {
+                    View::Search => {
+                        let mut query = std::mem::take(&mut self.search.query);
+                        let mut filter = self.search_filter;
+                        let results = self.search.results.take();
+                        search_action = search::show(
+                            ui,
+                            search::SearchState {
+                                query: &mut query,
+                                filter: &mut filter,
+                                results: results.as_ref(),
+                                loading: self.search.loading,
+                                current: current_track.as_deref(),
+                                playing,
+                                liked: &liked,
+                            },
+                        );
+                        self.search.query = query;
+                        self.search_filter = filter;
+                        self.search.results = results;
+                    }
+                    View::Library => {
+                        library_action = library::show(
+                            ui,
+                            library::LibraryData {
+                                filter: self.library.filter,
+                                playlists: &self.library.playlists,
+                                albums: &self.library.albums,
+                                artists: &self.library.artists,
+                                liked_count: self
+                                    .library
+                                    .liked
+                                    .as_ref()
+                                    .map(|tracks| tracks.len())
+                                    .unwrap_or(0),
+                                loading: self.library.loading_playlists,
+                            },
+                        );
+                    }
+                    View::Liked => {
+                        let liked_view = self.liked_view.take();
+                        if let Some(item) = &liked_view {
                             playlist_action = playlist::show(
                                 ui,
                                 playlist::PlaylistData {
                                     playlist: item,
                                     current: current_track.as_deref(),
                                     playing,
-                                    liked: false,
+                                    liked: &liked,
+                                    liked_view: true,
                                 },
                             );
-                        }
-                        None => {
+                        } else {
                             widgets::loading_rows(ui, 8);
+                        }
+                        self.liked_view = liked_view;
+                    }
+                    View::Playlist(id) => {
+                        let cached = self.library.playlist(id).cloned();
+                        match &cached {
+                            Some(item) => {
+                                playlist_action = playlist::show(
+                                    ui,
+                                    playlist::PlaylistData {
+                                        playlist: item,
+                                        current: current_track.as_deref(),
+                                        playing,
+                                        liked: &liked,
+                                        liked_view: false,
+                                    },
+                                );
+                            }
+                            None => {
+                                self.ensure_playlist(id);
+                                widgets::loading_rows(ui, 8);
+                            }
+                        }
+                    }
+                    View::Album(id) => {
+                        let cached = self.library.album(id).cloned();
+                        match &cached {
+                            Some(item) => {
+                                album_action = album::show(
+                                    ui,
+                                    album::AlbumData {
+                                        album: item,
+                                        current: current_track.as_deref(),
+                                        playing,
+                                        liked: &liked,
+                                    },
+                                );
+                            }
+                            None => {
+                                self.ensure_album(id);
+                                widgets::loading_rows(ui, 8);
+                            }
+                        }
+                    }
+                    View::Artist(id) => {
+                        let cached = self.library.artist(id).cloned();
+                        let top = self
+                            .library
+                            .artist_top_tracks
+                            .get(id)
+                            .cloned()
+                            .unwrap_or_default();
+                        let albums = self
+                            .library
+                            .artist_albums
+                            .get(id)
+                            .cloned()
+                            .unwrap_or_default();
+                        match &cached {
+                            Some(item) => {
+                                artist_action = artist::show(
+                                    ui,
+                                    artist::ArtistData {
+                                        artist: item,
+                                        top_tracks: &top,
+                                        albums: &albums,
+                                        current: current_track.as_deref(),
+                                        playing,
+                                        liked: &liked,
+                                    },
+                                );
+                            }
+                            None => {
+                                self.ensure_artist(id);
+                                widgets::loading_rows(ui, 8);
+                            }
                         }
                     }
                 }
             });
 
+        // ------------------------------------------------------------ actions
         match playlist_action {
             Some(playlist::PlaylistAction::PlayAll) => match &view {
                 View::Liked => self.play_liked(),
@@ -1028,6 +1525,96 @@ impl Rustify {
                 View::Liked => self.play_liked(),
                 _ => {}
             },
+            Some(playlist::PlaylistAction::ToggleLike(index)) => {
+                if let Some(track) = self.playlist_track(index, &view) {
+                    self.toggle_like_track(&track);
+                }
+            }
+            Some(playlist::PlaylistAction::AddToQueue(index)) => {
+                if let Some(track) = self.playlist_track(index, &view) {
+                    self.add_to_queue(&track);
+                }
+            }
+            Some(playlist::PlaylistAction::OpenAlbum(id)) => self.open_album(id),
+            Some(playlist::PlaylistAction::OpenArtist(id)) => self.open_artist(id),
+            None => {}
+        }
+
+        match album_action {
+            Some(album::AlbumAction::PlayAll) => {
+                if let View::Album(id) = &view {
+                    let id = id.clone();
+                    self.play_album(&id, Some(0));
+                }
+            }
+            Some(album::AlbumAction::PlayAt(index)) => {
+                if let View::Album(id) = &view {
+                    let id = id.clone();
+                    self.play_album(&id, Some(index));
+                }
+            }
+            Some(album::AlbumAction::ToggleLike(index)) => {
+                if let Some(track) = self.album_track(index, &view) {
+                    self.toggle_like_track(&track);
+                }
+            }
+            Some(album::AlbumAction::AddToQueue(index)) => {
+                if let Some(track) = self.album_track(index, &view) {
+                    self.add_to_queue(&track);
+                }
+            }
+            Some(album::AlbumAction::OpenArtist(id)) => self.open_artist(id),
+            None => {}
+        }
+
+        match artist_action {
+            Some(artist::ArtistAction::PlayTop) => {
+                if let View::Artist(id) = &view {
+                    let id = id.clone();
+                    self.play_artist_top(&id);
+                }
+            }
+            Some(artist::ArtistAction::PlayTopAt(index)) => {
+                if let View::Artist(id) = &view {
+                    let id = id.clone();
+                    if let Some(track) = self
+                        .library
+                        .artist_top_tracks
+                        .get(&id)
+                        .and_then(|tracks| tracks.get(index))
+                        .cloned()
+                    {
+                        self.play_track(track);
+                    }
+                }
+            }
+            Some(artist::ArtistAction::ToggleLike(index)) => {
+                if let View::Artist(id) = &view {
+                    if let Some(track) = self
+                        .library
+                        .artist_top_tracks
+                        .get(id)
+                        .and_then(|tracks| tracks.get(index))
+                        .cloned()
+                    {
+                        self.toggle_like_track(&track);
+                    }
+                }
+            }
+            Some(artist::ArtistAction::AddToQueue(index)) => {
+                if let View::Artist(id) = &view {
+                    if let Some(track) = self
+                        .library
+                        .artist_top_tracks
+                        .get(id)
+                        .and_then(|tracks| tracks.get(index))
+                        .cloned()
+                    {
+                        self.add_to_queue(&track);
+                    }
+                }
+            }
+            Some(artist::ArtistAction::OpenAlbum(id)) => self.open_album(id),
             None => {}
         }
 
@@ -1043,14 +1630,94 @@ impl Rustify {
         match search_action {
             Some(search::SearchAction::Submit(query)) => self.submit_search(query),
             Some(search::SearchAction::PlayTrack(track)) => self.play_track(*track),
+            Some(search::SearchAction::ToggleLike(track)) => self.toggle_like_track(&track),
+            Some(search::SearchAction::AddToQueue(track)) => self.add_to_queue(&track),
+            Some(search::SearchAction::OpenAlbum(id)) => self.open_album(id),
+            Some(search::SearchAction::OpenArtist(id)) => self.open_artist(id),
             None => {}
         }
 
         match library_action {
+            Some(library::LibraryAction::SetFilter(filter)) => self.set_library_filter(filter),
             Some(library::LibraryAction::OpenPlaylist(id)) => self.navigate(View::Playlist(id)),
-            Some(library::LibraryAction::OpenLiked) => self.navigate(View::Liked),
             Some(library::LibraryAction::PlayPlaylist(id)) => self.play_playlist(&id, Some(0)),
+            Some(library::LibraryAction::OpenAlbum(id)) => self.open_album(id),
+            Some(library::LibraryAction::OpenArtist(id)) => self.open_artist(id),
+            Some(library::LibraryAction::OpenLiked) => self.navigate(View::Liked),
             Some(library::LibraryAction::PlayLiked) => self.play_liked(),
+            None => {}
+        }
+    }
+
+    fn playlist_track(&self, index: usize, view: &View) -> Option<Track> {
+        match view {
+            View::Liked => self
+                .library
+                .liked
+                .as_ref()
+                .and_then(|tracks| tracks.get(index))
+                .cloned(),
+            View::Playlist(id) => self
+                .library
+                .playlist(id)
+                .and_then(|playlist| playlist.track_rows().get(index).map(|(t, _)| t.clone())),
+            _ => None,
+        }
+    }
+
+    fn album_track(&self, index: usize, view: &View) -> Option<Track> {
+        match view {
+            View::Album(id) => self
+                .library
+                .album(id)
+                .and_then(|album| album.track_list().get(index).cloned()),
+            _ => None,
+        }
+    }
+
+    fn right_panel(&mut self, ui: &mut egui::Ui) {
+        let track = self.player.track.clone();
+        let artist_id = track
+            .as_ref()
+            .and_then(|track| track.artists.first())
+            .and_then(|artist| artist.id.clone());
+
+        if let Some(id) = &artist_id {
+            if self.library.artist(id).is_none() && !self.demo {
+                self.ensure_artist(id);
+            }
+        }
+
+        let liked = track
+            .as_ref()
+            .and_then(|track| track.id.clone())
+            .map(|id| self.library.is_track_liked(&id))
+            .unwrap_or(false);
+
+        let artist = artist_id
+            .as_ref()
+            .and_then(|id| self.library.artist(id).cloned());
+
+        let action = now_playing::show(
+            ui,
+            now_playing::NowPlayingData {
+                track: track.as_ref(),
+                liked,
+                artist: artist.as_ref(),
+                queue: &self.queue,
+                playing: self.player.is_playing,
+            },
+        );
+
+        match action {
+            Some(now_playing::NowPlayingAction::Close) => self.show_right_panel = false,
+            Some(now_playing::NowPlayingAction::ToggleLike) => {
+                if let Some(track) = self.player.track.clone() {
+                    self.toggle_like_track(&track);
+                }
+            }
+            Some(now_playing::NowPlayingAction::OpenAlbum(id)) => self.open_album(id),
+            Some(now_playing::NowPlayingAction::OpenArtist(id)) => self.open_artist(id),
             None => {}
         }
     }
@@ -1089,10 +1756,18 @@ impl Rustify {
             return;
         };
 
-        widgets::cover(ui, track.art().as_deref(), &track.name, 52.0, 4.0);
+        let mut open_album = false;
+        let cover = widgets::cover(ui, track.art().as_deref(), &track.name, 52.0, 4.0);
+        if cover
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
+            open_album = true;
+        }
+
         ui.add_space(2.0);
         ui.vertical(|ui| {
-            ui.add_space(10.0);
+            ui.add_space(8.0);
             ui.label(
                 RichText::new(&track.name)
                     .size(12.5)
@@ -1105,75 +1780,50 @@ impl Rustify {
                     .color(theme::TEXT_MUTED),
             );
         });
+
+        let liked = track
+            .id
+            .as_ref()
+            .map(|id| self.library.is_track_liked(id))
+            .unwrap_or(false);
+
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let saved = self.current_is_saved();
-            let (icon, color, tooltip) = if saved {
-                (Icon::HeartFilled, theme::GREEN, "Usuń z polubionych")
-            } else {
-                (Icon::Heart, theme::TEXT_MUTED, "Polub")
-            };
-            if widgets::icon_button(ui, icon, 26.0, color, tooltip).clicked() {
-                self.toggle_saved_current();
+            if widgets::icon_button(
+                ui,
+                if liked {
+                    Icon::HeartFilled
+                } else {
+                    Icon::Heart
+                },
+                26.0,
+                if liked { theme::GREEN } else { theme::TEXT_MUTED },
+                if liked {
+                    "Usuń z polubionych"
+                } else {
+                    "Polub"
+                },
+            )
+            .clicked()
+            {
+                self.toggle_like_track(&track);
             }
         });
-    }
 
-    fn current_is_saved(&self) -> bool {
-        let Some(track) = &self.player.track else {
-            return false;
-        };
-        let Some(id) = &track.id else {
-            return false;
-        };
-        self.library
-            .liked
-            .as_ref()
-            .map(|tracks| {
-                tracks
-                    .iter()
-                    .any(|liked| liked.id.as_deref() == Some(id.as_str()))
-            })
-            .unwrap_or(false)
-    }
-
-    fn toggle_saved_current(&mut self) {
-        let Some(track) = self.player.track.clone() else {
-            return;
-        };
-        let Some(id) = track.id.clone() else {
-            return;
-        };
-        let now_saved = !self.current_is_saved();
-
-        if let Some(liked) = self.library.liked.as_mut() {
-            if now_saved {
-                if !liked
-                    .iter()
-                    .any(|item| item.id.as_deref() == Some(id.as_str()))
-                {
-                    liked.insert(0, track.clone());
-                }
-            } else {
-                liked.retain(|item| item.id.as_deref() != Some(id.as_str()));
+        if open_album {
+            if let Some(id) = track
+                .album
+                .as_ref()
+                .and_then(|album| album.id.clone())
+            {
+                self.open_album(id);
             }
         }
-        self.liked_view = Some(playlist::liked_playlist(
-            self.library.liked.clone().unwrap_or_default(),
-        ));
-
-        if self.demo {
-            return;
-        }
-        let Some(spotify) = self.spotify.clone() else {
-            return;
-        };
-        self.run_action(move || spotify.set_saved(&id, now_saved));
     }
 
     fn transport(&mut self, ui: &mut egui::Ui) {
         ui.add_space(2.0);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = 6.0;
             ui.add_space(4.0);
 
             let shuffle_color = if self.player.shuffle {
@@ -1226,8 +1876,7 @@ impl Rustify {
             );
 
             let bar_width = (ui.available_width() - 52.0).max(120.0);
-            let (response, scrub) = widgets::progress_bar(ui, progress, bar_width, true);
-            let _ = response;
+            let (_response, scrub) = widgets::progress_bar(ui, progress, bar_width, true);
 
             if let Some(value) = scrub {
                 self.player.scrubbing = Some(value);
@@ -1249,10 +1898,8 @@ impl Rustify {
     }
 
     fn right_controls(&mut self, ui: &mut egui::Ui) {
-        // Right-to-left layout: the first thing added is the right-most.
-        let (volume_response, volume) = widgets::volume_bar(ui, self.player.volume, 92.0);
-        let _ = volume_response;
-
+        // Right-to-left: the first widget added is the right-most.
+        let (_response, volume) = widgets::volume_bar(ui, self.player.volume, 92.0);
         if let Some(value) = volume {
             self.set_volume(value);
         }
@@ -1262,9 +1909,19 @@ impl Rustify {
             self.set_volume(muted);
         }
 
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         if widgets::transport_button(ui, Icon::Device, 24.0, theme::TEXT_MUTED).clicked() {
             self.show_devices = true;
+        }
+
+        ui.add_space(4.0);
+        let queue_color = if self.show_right_panel {
+            theme::GREEN
+        } else {
+            theme::TEXT_MUTED
+        };
+        if widgets::transport_button(ui, Icon::Queue, 24.0, queue_color).clicked() {
+            self.show_right_panel = !self.show_right_panel;
         }
     }
 
@@ -1377,9 +2034,12 @@ impl Rustify {
                 widgets::divider(ui);
                 ui.add_space(8.0);
                 ui.label(
-                    RichText::new(format!("Rustify {} — MIT", env!("CARGO_PKG_VERSION")))
-                        .size(10.5)
-                        .color(theme::TEXT_FAINT),
+                    RichText::new(format!(
+                        "Rustify {} — MIT — nieoficjalny klient Spotify",
+                        env!("CARGO_PKG_VERSION")
+                    ))
+                    .size(10.5)
+                    .color(theme::TEXT_FAINT),
                 );
             });
 
@@ -1450,9 +2110,7 @@ impl Rustify {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if device.is_active {
                                 ui.label(
-                                    RichText::new("aktywne")
-                                        .size(10.5)
-                                        .color(theme::GREEN),
+                                    RichText::new("aktywne").size(10.5).color(theme::GREEN),
                                 );
                             } else if let Some(id) = &device.id {
                                 if widgets::ghost_button(ui, "Przenieś").clicked() {
@@ -1494,7 +2152,7 @@ impl Rustify {
         }
 
         egui::Area::new(egui::Id::new("rustify-toasts"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-20.0, -104.0))
+            .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-20.0, -108.0))
             .show(ctx, |ui| {
                 for toast in &self.toasts {
                     Frame::new()
@@ -1522,33 +2180,41 @@ impl Rustify {
     }
 }
 
+/// The colour wash at the top of a playlist / album / artist page.
+fn paint_header_gradient(ui: &mut egui::Ui, color: Color32) {
+    let rect = ui.max_rect();
+    if rect.width() < 1.0 || rect.height() < 1.0 {
+        return;
+    }
+    let height = 320.0_f32.min(rect.height());
+    let steps = 32;
+    for step in 0..steps {
+        let t0 = step as f32 / steps as f32;
+        let t1 = (step + 1) as f32 / steps as f32;
+        let band = egui::Rect::from_min_max(
+            egui::Pos2::new(rect.left(), rect.top() + height * t0),
+            egui::Pos2::new(rect.right(), rect.top() + height * t1),
+        );
+        ui.painter().rect_filled(
+            band,
+            CornerRadius::ZERO,
+            theme::mix(color, theme::SURFACE, t0),
+        );
+    }
+}
+
 impl eframe::App for Rustify {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_events();
         self.maybe_poll_playback();
 
-        if !ctx.egui_wants_keyboard_input()
-            && ctx.input(|input| input.key_pressed(egui::Key::Space))
+        if !ctx.egui_wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Space))
         {
             if self.profile.is_some() {
                 self.toggle_play();
             }
         }
-
-        let top_frame = Frame::new()
-            .fill(theme::BG)
-            .inner_margin(Margin::symmetric(18, 12));
-        let player_frame = Frame::new()
-            .fill(Color32::from_rgb(0x07, 0x07, 0x07))
-            .stroke(Stroke::new(1.0, theme::BORDER))
-            .inner_margin(Margin::symmetric(16, 8));
-        let sidebar_frame = Frame::new()
-            .fill(theme::SIDEBAR)
-            .inner_margin(Margin::symmetric(10, 12));
-        let content_frame = Frame::new()
-            .fill(theme::BG)
-            .inner_margin(Margin::symmetric(22, 12));
 
         if self.profile.is_none() {
             egui::CentralPanel::default()
@@ -1556,23 +2222,74 @@ impl eframe::App for Rustify {
                 .show(ui, |ui| self.login_screen(ui));
         } else {
             egui::Panel::top("rustify-top")
-                .exact_size(58.0)
-                .frame(top_frame)
+                .exact_size(60.0)
+                .frame(
+                    Frame::new()
+                        .fill(theme::BG)
+                        .inner_margin(Margin::symmetric(12, 8)),
+                )
                 .show(ui, |ui| self.top_bar(ui));
 
             egui::Panel::bottom("rustify-player")
-                .exact_size(84.0)
-                .frame(player_frame)
+                .exact_size(88.0)
+                .frame(
+                    Frame::new()
+                        .fill(Color32::from_rgb(0x05, 0x05, 0x05))
+                        .stroke(Stroke::new(1.0, theme::BORDER))
+                        .inner_margin(Margin::symmetric(14, 8)),
+                )
                 .show(ui, |ui| self.player_bar(ui));
 
             egui::Panel::left("rustify-sidebar")
-                .exact_size(284.0)
-                .resizable(false)
-                .frame(sidebar_frame)
+                .exact_size(SIDEBAR_WIDTH)
+                .resizable(true)
+                .size_range(240.0..=420.0)
+                .frame(
+                    Frame::new()
+                        .fill(theme::SURFACE)
+                        .corner_radius(CornerRadius::same(8))
+                        .outer_margin(Margin {
+                            left: 8,
+                            right: 4,
+                            top: 0,
+                            bottom: 8,
+                        })
+                        .inner_margin(Margin::symmetric(12, 10)),
+                )
                 .show(ui, |ui| self.sidebar(ui));
 
+            if self.show_right_panel {
+                egui::Panel::right("rustify-now-playing")
+                    .exact_size(RIGHT_PANEL_WIDTH)
+                    .resizable(false)
+                    .frame(
+                        Frame::new()
+                            .fill(theme::SURFACE)
+                            .corner_radius(CornerRadius::same(8))
+                            .outer_margin(Margin {
+                                left: 4,
+                                right: 8,
+                                top: 0,
+                                bottom: 8,
+                            })
+                            .inner_margin(Margin::symmetric(12, 10)),
+                    )
+                    .show(ui, |ui| self.right_panel(ui));
+            }
+
             egui::CentralPanel::default()
-                .frame(content_frame)
+                .frame(
+                    Frame::new()
+                        .fill(theme::SURFACE)
+                        .corner_radius(CornerRadius::same(8))
+                        .outer_margin(Margin {
+                            left: 4,
+                            right: 8,
+                            top: 0,
+                            bottom: 8,
+                        })
+                        .inner_margin(Margin::symmetric(18, 0)),
+                )
                 .show(ui, |ui| self.content(ui));
         }
 

@@ -1,0 +1,181 @@
+//! An artist page: top tracks, discography and a short "about" block.
+
+use std::collections::HashSet;
+
+use eframe::egui::{self, RichText};
+
+use crate::spotify::models::{Album, Artist, Track};
+use crate::ui::theme;
+use crate::ui::widgets::{self, Hero, Icon, TrackAction, TrackTable};
+
+pub struct ArtistData<'a> {
+    pub artist: &'a Artist,
+    pub top_tracks: &'a [Track],
+    pub albums: &'a [Album],
+    pub current: Option<&'a str>,
+    pub playing: bool,
+    pub liked: &'a HashSet<String>,
+}
+
+pub enum ArtistAction {
+    PlayTop,
+    PlayTopAt(usize),
+    ToggleLike(usize),
+    AddToQueue(usize),
+    OpenAlbum(String),
+}
+
+pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
+    let mut action = None;
+
+    let followers = data
+        .artist
+        .followers
+        .as_ref()
+        .map(|followers| format!("{} obserwujących", format_count(followers.total)))
+        .unwrap_or_else(|| "Artysta".to_string());
+    let genres = data.artist.genres_line();
+    let meta = if genres.is_empty() {
+        followers
+    } else {
+        format!("{followers}  •  {genres}")
+    };
+
+    widgets::hero(
+        ui,
+        &Hero {
+            kind: "Artysta",
+            title: &data.artist.name,
+            description: None,
+            meta,
+            art: data.artist.art().as_deref(),
+            seed: &data.artist.name,
+            circular: true,
+        },
+    );
+
+    ui.add_space(6.0);
+
+    ui.horizontal(|ui| {
+        if widgets::play_fab(ui, data.playing && data.current.is_some(), 56.0).clicked() {
+            action = Some(ArtistAction::PlayTop);
+        }
+        ui.add_space(6.0);
+        if widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Obserwuj").clicked() {
+            action = Some(ArtistAction::PlayTop);
+        }
+        if widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej").clicked() {
+            action = Some(ArtistAction::PlayTop);
+        }
+    });
+
+    // ------------------------------------------------------- popular tracks
+    if !data.top_tracks.is_empty() {
+        ui.add_space(16.0);
+        widgets::section_header(ui, "Popularne", None);
+        ui.add_space(6.0);
+
+        let top: Vec<Track> = data.top_tracks.iter().take(5).cloned().collect();
+        let table = TrackTable {
+            current: data.current,
+            playing: data.playing,
+            liked: data.liked,
+            show_album: true,
+            show_added: false,
+            added: None,
+            dense: true,
+        };
+
+        if let Some(track_action) = widgets::track_table(ui, &top, &table) {
+            action = Some(match track_action {
+                TrackAction::Play(index) => ArtistAction::PlayTopAt(index),
+                TrackAction::ToggleLike(index) => ArtistAction::ToggleLike(index),
+                TrackAction::AddToQueue(index) => ArtistAction::AddToQueue(index),
+                TrackAction::OpenAlbum(index) => ArtistAction::OpenAlbum(
+                    top.get(index)
+                        .and_then(|track| track.album.as_ref())
+                        .and_then(|album| album.id.clone())
+                        .unwrap_or_default(),
+                ),
+                TrackAction::OpenArtist(index) => {
+                    let _ = index;
+                    ArtistAction::PlayTop
+                }
+            });
+        }
+    }
+
+    // -------------------------------------------------------- discography
+    if !data.albums.is_empty() {
+        ui.add_space(24.0);
+        widgets::section_header(ui, "Dyskografia", None);
+        ui.add_space(8.0);
+
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+            for album in data.albums.iter().take(12) {
+                let card = widgets::card(
+                    ui,
+                    &album.name,
+                    &format!(
+                        "{} • {}",
+                        album.kind_label(),
+                        album.year().unwrap_or_default()
+                    ),
+                    album.art().as_deref(),
+                    &album.name,
+                    168.0,
+                );
+                if card.clicked || card.play {
+                    if let Some(id) = &album.id {
+                        action = Some(ArtistAction::OpenAlbum(id.clone()));
+                    }
+                }
+            }
+        });
+    }
+
+    // --------------------------------------------------------------- about
+    ui.add_space(24.0);
+    widgets::section_header(ui, "O artyście", None);
+    ui.add_space(8.0);
+
+    let width = ui.available_width().min(520.0);
+    egui::Frame::new()
+        .fill(theme::SURFACE)
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::symmetric(16, 14))
+        .show(ui, |ui| {
+            ui.set_max_width(width);
+            ui.horizontal(|ui| {
+                widgets::avatar(ui, data.artist.art().as_deref(), 56.0, &data.artist.name);
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(&data.artist.name)
+                            .size(15.0)
+                            .strong()
+                            .color(theme::TEXT),
+                    );
+                    ui.label(
+                        RichText::new(&meta)
+                            .size(11.5)
+                            .color(theme::TEXT_MUTED),
+                    );
+                });
+            });
+        });
+
+    ui.add_space(24.0);
+    action
+}
+
+fn format_count(value: u64) -> String {
+    if value >= 1_000_000 {
+        format!("{:.1} mln", value as f64 / 1_000_000.0)
+    } else if value >= 1_000 {
+        format!("{:.1} tys.", value as f64 / 1_000.0)
+    } else {
+        value.to_string()
+    }
+}

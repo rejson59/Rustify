@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use crate::spotify::models::{Device, PlaybackState, Playlist, SearchResults, Track};
+use crate::spotify::models::{
+    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Track,
+};
 
 // ------------------------------------------------------------------ navigation
 
@@ -13,6 +15,8 @@ pub enum View {
     Search,
     Library,
     Playlist(String),
+    Album(String),
+    Artist(String),
     Liked,
 }
 
@@ -232,13 +236,35 @@ impl Player {
 
 // ---------------------------------------------------------------- view caches
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LibraryFilter {
+    Playlists,
+    Albums,
+    Artists,
+}
+
+impl Default for LibraryFilter {
+    fn default() -> Self {
+        Self::Playlists
+    }
+}
+
 #[derive(Default)]
 pub struct Library {
     pub playlists: Vec<Playlist>,
     pub details: HashMap<String, Playlist>,
+    pub albums: Vec<Album>,
+    pub album_details: HashMap<String, Album>,
+    pub artists: Vec<Artist>,
+    pub artist_details: HashMap<String, Artist>,
+    pub artist_top_tracks: HashMap<String, Vec<Track>>,
+    pub artist_albums: HashMap<String, Vec<Album>>,
     pub liked: Option<Vec<Track>>,
+    pub filter: LibraryFilter,
     pub loading_playlists: bool,
     pub loading_liked: bool,
+    pub loading_albums: bool,
+    pub loading_artists: bool,
 }
 
 impl Library {
@@ -250,8 +276,36 @@ impl Library {
         self.playlists.iter().find(|playlist| playlist.id == id)
     }
 
-    pub fn is_loading(&self, id: &str) -> bool {
-        !self.details.contains_key(id)
+    pub fn album(&self, id: &str) -> Option<&Album> {
+        self.album_details.get(id)
+    }
+
+    pub fn artist(&self, id: &str) -> Option<&Artist> {
+        self.artist_details.get(id)
+    }
+
+    /// Every track we know about that the user liked, as a set of ids.
+    pub fn liked_ids(&self) -> std::collections::HashSet<String> {
+        self.liked
+            .as_ref()
+            .map(|tracks| {
+                tracks
+                    .iter()
+                    .filter_map(|track| track.id.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn is_track_liked(&self, id: &str) -> bool {
+        self.liked
+            .as_ref()
+            .map(|tracks| {
+                tracks
+                    .iter()
+                    .any(|track| track.id.as_deref() == Some(id))
+            })
+            .unwrap_or(false)
     }
 }
 

@@ -1,0 +1,129 @@
+//! An album page.
+
+use std::collections::HashSet;
+
+use eframe::egui::{self, RichText};
+
+use crate::spotify::models::{format_total, Album};
+use crate::ui::theme;
+use crate::ui::widgets::{self, Hero, Icon, TrackAction, TrackTable};
+
+pub struct AlbumData<'a> {
+    pub album: &'a Album,
+    pub current: Option<&'a str>,
+    pub playing: bool,
+    pub liked: &'a HashSet<String>,
+}
+
+pub enum AlbumAction {
+    PlayAll,
+    PlayAt(usize),
+    ToggleLike(usize),
+    AddToQueue(usize),
+    OpenArtist(String),
+}
+
+pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
+    let mut action = None;
+    let tracks = data.album.track_list();
+    let total_ms: u64 = tracks.iter().map(|track| track.duration_ms).sum();
+
+    let year = data
+        .album
+        .year()
+        .map(|year| format!(" • {year}"))
+        .unwrap_or_default();
+    let artists_line = data.album.artists_line();
+    let title_meta = format!(
+        "{}  •  {} utworów, {}{year}",
+        artists_line,
+        data.album.total_tracks.unwrap_or(tracks.len() as u32),
+        format_total(total_ms)
+    );
+
+    widgets::hero(
+        ui,
+        &Hero {
+            kind: data.album.kind_label(),
+            title: &data.album.name,
+            description: Some(artists_line.as_str()),
+            meta: title_meta,
+            art: data.album.art().as_deref(),
+            seed: &data.album.name,
+            circular: false,
+        },
+    );
+
+    ui.add_space(6.0);
+
+    ui.horizontal(|ui| {
+        if widgets::play_fab(ui, data.playing && data.current.is_some(), 56.0).clicked() {
+            action = Some(AlbumAction::PlayAll);
+        }
+        ui.add_space(6.0);
+        if widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Dodaj do biblioteki")
+            .clicked()
+        {
+            action = Some(AlbumAction::PlayAll);
+        }
+        if widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej").clicked() {
+            action = Some(AlbumAction::PlayAll);
+        }
+    });
+
+    ui.add_space(10.0);
+
+    if let Some(label) = &data.album.label {
+        if !label.trim().is_empty() {
+            ui.label(
+                RichText::new(format!("℗ {label}"))
+                    .size(11.0)
+                    .color(theme::TEXT_FAINT),
+            );
+            ui.add_space(4.0);
+        }
+    }
+
+    let table = TrackTable {
+        current: data.current,
+        playing: data.playing,
+        liked: data.liked,
+        show_album: false,
+        show_added: false,
+        added: None,
+        dense: false,
+    };
+
+    widgets::track_table_header(ui, &table);
+    ui.add_space(2.0);
+
+    if let Some(track_action) = widgets::track_table(ui, &tracks, &table) {
+        action = Some(match track_action {
+            TrackAction::Play(index) => AlbumAction::PlayAt(index),
+            TrackAction::ToggleLike(index) => AlbumAction::ToggleLike(index),
+            TrackAction::AddToQueue(index) => AlbumAction::AddToQueue(index),
+            TrackAction::OpenAlbum(index) => {
+                let _ = index;
+                AlbumAction::PlayAll
+            }
+            TrackAction::OpenArtist(index) => AlbumAction::OpenArtist(
+                tracks
+                    .get(index)
+                    .and_then(|track| track.artists.first())
+                    .and_then(|artist| artist.id.clone())
+                    .unwrap_or_default(),
+            ),
+        });
+    }
+
+    ui.add_space(24.0);
+    if let Some(copyright) = data.album.copyrights.first() {
+        ui.label(
+            RichText::new(&copyright.text)
+                .size(10.5)
+                .color(theme::TEXT_FAINT),
+        );
+    }
+
+    action
+}

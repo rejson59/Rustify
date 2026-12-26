@@ -1,10 +1,12 @@
-//! Search view.
+//! Search: "Browse all" tiles when the box is empty, results when it is not.
+
+use std::collections::HashSet;
 
 use eframe::egui::{self, CornerRadius, Margin, RichText};
 
 use crate::spotify::models::{Album, Artist, SearchResults, Track};
 use crate::ui::theme;
-use crate::ui::widgets::{self, Icon};
+use crate::ui::widgets::{self, Icon, TrackAction, TrackTable};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
@@ -19,12 +21,34 @@ pub struct SearchState<'a> {
     pub filter: &'a mut Filter,
     pub results: Option<&'a SearchResults>,
     pub loading: bool,
+    pub current: Option<&'a str>,
+    pub playing: bool,
+    pub liked: &'a HashSet<String>,
 }
 
 pub enum SearchAction {
     Submit(String),
     PlayTrack(Box<Track>),
+    ToggleLike(Box<Track>),
+    AddToQueue(Box<Track>),
+    OpenAlbum(String),
+    OpenArtist(String),
 }
+
+const BROWSE: &[&str] = &[
+    "Pop",
+    "Hip-Hop",
+    "Rock",
+    "Muzyka polska",
+    "Electronic",
+    "Jazz",
+    "Lo-fi",
+    "Indie",
+    "Rap",
+    "Klasyka",
+    "Metal",
+    "Chill",
+];
 
 pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
     let mut action = None;
@@ -32,14 +56,13 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
     ui.add_space(4.0);
     ui.label(
         RichText::new("Szukaj")
-            .size(28.0)
+            .size(26.0)
             .strong()
             .color(theme::TEXT),
     );
-    ui.add_space(14.0);
+    ui.add_space(12.0);
 
-    // Search box -----------------------------------------------------------
-    let box_response = egui::Frame::new()
+    let text_response = egui::Frame::new()
         .fill(theme::SURFACE_2)
         .corner_radius(CornerRadius::same(99))
         .inner_margin(Margin::symmetric(16, 10))
@@ -53,7 +76,7 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                     egui::TextEdit::singleline(state.query)
                         .frame(egui::Frame::NONE)
                         .hint_text(
-                            RichText::new("Czego chcesz posłuchać?")
+                            RichText::new("Co chcesz odtworzyć?")
                                 .size(13.5)
                                 .color(theme::TEXT_FAINT),
                         )
@@ -61,19 +84,18 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                 )
             })
             .inner
-        });
+        })
+        .inner;
 
-    let text_response = box_response.inner;
-    let submitted =
-        text_response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-
-    if submitted && !state.query.trim().is_empty() {
-        action = Some(SearchAction::Submit(state.query.trim().to_string()));
+    if text_response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+        let query = state.query.trim().to_string();
+        if !query.is_empty() {
+            action = Some(SearchAction::Submit(query));
+        }
     }
 
     ui.add_space(14.0);
 
-    // Filter chips ---------------------------------------------------------
     ui.horizontal(|ui| {
         for (filter, label) in [
             (Filter::All, "Wszystko"),
@@ -86,21 +108,22 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
             }
         }
     });
+
     ui.add_space(16.0);
 
     let Some(results) = state.results else {
         if state.loading {
             widgets::loading_rows(ui, 6);
         } else {
-            widgets::empty_state(
-                ui,
-                Icon::Search,
-                "Wpisz coś i naciśnij Enter",
-                "Szukamy w utworach, albumach i artystach.",
-            );
+            browse_all(ui, &mut action);
         }
         return action;
     };
+
+    if results.tracks.is_none() && results.albums.is_none() && results.artists.is_none() {
+        widgets::loading_rows(ui, 6);
+        return action;
+    }
 
     let tracks: Vec<Track> = results
         .tracks
@@ -121,12 +144,44 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
     if matches!(state.filter, Filter::All | Filter::Tracks) && !tracks.is_empty() {
         widgets::section_header(ui, "Utwory", None);
         ui.add_space(4.0);
+
         let shown: Vec<Track> = tracks.iter().take(10).cloned().collect();
-        let response = widgets::track_list(ui, &shown, None, false, false);
-        if let Some(index) = response.play {
-            if let Some(track) = shown.get(index) {
-                action = Some(SearchAction::PlayTrack(Box::new(track.clone())));
-            }
+        let table = TrackTable {
+            current: state.current,
+            playing: state.playing,
+            liked: state.liked,
+            show_album: true,
+            show_added: false,
+            added: None,
+            dense: false,
+        };
+
+        if let Some(track_action) = widgets::track_table(ui, &shown, &table) {
+            action = Some(match track_action {
+                TrackAction::Play(index) => {
+                    SearchAction::PlayTrack(Box::new(shown[index].clone()))
+                }
+                TrackAction::ToggleLike(index) => {
+                    SearchAction::ToggleLike(Box::new(shown[index].clone()))
+                }
+                TrackAction::AddToQueue(index) => {
+                    SearchAction::AddToQueue(Box::new(shown[index].clone()))
+                }
+                TrackAction::OpenAlbum(index) => SearchAction::OpenAlbum(
+                    shown[index]
+                        .album
+                        .as_ref()
+                        .and_then(|album| album.id.clone())
+                        .unwrap_or_default(),
+                ),
+                TrackAction::OpenArtist(index) => SearchAction::OpenArtist(
+                    shown[index]
+                        .artists
+                        .first()
+                        .and_then(|artist| artist.id.clone())
+                        .unwrap_or_default(),
+                ),
+            });
         }
         ui.add_space(20.0);
     }
@@ -140,18 +195,15 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                 let card = widgets::card(
                     ui,
                     &album.name,
-                    &album
-                        .artists
-                        .iter()
-                        .map(|a| a.name.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", "),
+                    &album.artists_line(),
                     album.art().as_deref(),
                     &album.name,
                     168.0,
                 );
-                if card.play || card.clicked {
-                    action = Some(SearchAction::Submit(album.name.clone()));
+                if let Some(id) = &album.id {
+                    if card.clicked || card.play {
+                        action = Some(SearchAction::OpenAlbum(id.clone()));
+                    }
                 }
             }
         });
@@ -172,8 +224,10 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                     &artist.name,
                     168.0,
                 );
-                if card.play || card.clicked {
-                    action = Some(SearchAction::Submit(artist.name.clone()));
+                if let Some(id) = &artist.id {
+                    if card.clicked || card.play {
+                        action = Some(SearchAction::OpenArtist(id.clone()));
+                    }
                 }
             }
         });
@@ -189,4 +243,17 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
     }
 
     action
+}
+
+fn browse_all(ui: &mut egui::Ui, action: &mut Option<SearchAction>) {
+    widgets::section_header(ui, "Przeglądaj wszystko", None);
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+        for category in BROWSE {
+            if widgets::browse_tile(ui, category, category, 200.0).clicked() {
+                *action = Some(SearchAction::Submit(category.to_string()));
+            }
+        }
+    });
 }

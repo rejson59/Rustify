@@ -157,6 +157,45 @@ impl Spotify {
         ))
     }
 
+    // ---------------------------------------------------- albums & artists
+
+    pub fn album(&self, id: &str) -> ApiResult<Album> {
+        self.get(&format!("/albums/{}", auth::encode(id)))
+    }
+
+    pub fn artist(&self, id: &str) -> ApiResult<Artist> {
+        self.get(&format!("/artists/{}", auth::encode(id)))
+    }
+
+    pub fn artist_top_tracks(&self, id: &str) -> ApiResult<Vec<Track>> {
+        let top: TopTracks = self.get(&format!(
+            "/artists/{}/top-tracks?market=from_token",
+            auth::encode(id)
+        ))?;
+        Ok(top.tracks)
+    }
+
+    pub fn artist_albums(&self, id: &str) -> ApiResult<Vec<Album>> {
+        let page: Page<Album> = self.get(&format!(
+            "/artists/{}/albums?include_groups=album,single&limit=24",
+            auth::encode(id)
+        ))?;
+        Ok(page.items)
+    }
+
+    pub fn saved_albums(&self) -> ApiResult<Vec<Album>> {
+        let page: Page<SavedAlbum> = self.get("/me/albums?limit=50")?;
+        Ok(page.items.into_iter().filter_map(|saved| saved.album).collect())
+    }
+
+    pub fn followed_artists(&self) -> ApiResult<Vec<Artist>> {
+        let followed: FollowedArtists = self.get("/me/following?type=artist&limit=50")?;
+        Ok(followed
+            .artists
+            .map(|page| page.items)
+            .unwrap_or_default())
+    }
+
     // -------------------------------------------------------------- playback
 
     pub fn playback(&self) -> ApiResult<Option<PlaybackState>> {
@@ -272,6 +311,10 @@ impl Spotify {
             &format!("/me/tracks?ids={}", auth::encode(track_id)),
             None,
         )
+    }
+
+    pub fn queue(&self) -> ApiResult<QueueState> {
+        self.get("/me/player/queue")
     }
 
     pub fn add_to_queue(&self, uri: &str) -> ApiResult<()> {

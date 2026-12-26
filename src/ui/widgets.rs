@@ -42,6 +42,7 @@ pub enum Icon {
     External,
     Bars,
     Music,
+    Queue,
     Check,
     Spotify,
 }
@@ -381,6 +382,16 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
                 painter.rect_filled(bar, CornerRadius::same(1), color);
             }
         }
+        Icon::Queue => {
+            for (index, y) in [0.28_f32, 0.5, 0.72].iter().enumerate() {
+                let width = if index == 1 { 0.62 } else { 0.82 };
+                painter.rect_filled(
+                    Rect::from_min_max(at(rect, 0.12, y - 0.06), at(rect, 0.12 + width, y + 0.06)),
+                    CornerRadius::same(1),
+                    color,
+                );
+            }
+        }
         Icon::Music => {
             painter.circle_filled(at(rect, 0.3, 0.74), rect.width() * 0.16, color);
             painter.add(egui::Shape::line(
@@ -485,6 +496,28 @@ pub fn paint_text(
 }
 
 // --------------------------------------------------------------- cover artwork
+
+fn gradient_round_rect(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    top: Color32,
+    bottom: Color32,
+) {
+    let steps = 40;
+    for step in 0..steps {
+        let t0 = step as f32 / steps as f32;
+        let t1 = (step + 1) as f32 / steps as f32;
+        let y0 = rect.top() + rect.height() * t0;
+        let y1 = rect.top() + rect.height() * t1;
+        let inset = corner_inset(rect, radius, y0).max(corner_inset(rect, radius, y1));
+        let band = Rect::from_min_max(
+            Pos2::new(rect.left() + inset, y0),
+            Pos2::new(rect.right() - inset, y1),
+        );
+        painter.rect_filled(band, CornerRadius::ZERO, theme::mix(top, bottom, t0));
+    }
+}
 
 fn gradient_cover(painter: &egui::Painter, rect: Rect, seed: &str, radius: f32) {
     let (top, bottom) = demo::cover_colors(seed);
@@ -900,149 +933,352 @@ pub fn card(
     }
 }
 
-// ------------------------------------------------------------------ track list
+// ----------------------------------------------------------------- track table
 
-#[derive(Default)]
-pub struct TrackListResponse {
-    pub play: Option<usize>,
+/// Something the user did to a row of the track table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrackAction {
+    Play(usize),
+    ToggleLike(usize),
+    AddToQueue(usize),
+    OpenAlbum(usize),
+    OpenArtist(usize),
 }
 
-pub fn track_list(
+pub struct TrackTable<'a> {
+    pub current: Option<&'a str>,
+    pub playing: bool,
+    pub liked: &'a std::collections::HashSet<String>,
+    pub show_album: bool,
+    pub show_added: bool,
+    /// ISO timestamps, aligned with `tracks`, for the "added" column.
+    pub added: Option<&'a [String]>,
+    pub dense: bool,
+}
+
+impl<'a> TrackTable<'a> {
+    pub fn new(
+        current: Option<&'a str>,
+        playing: bool,
+        liked: &'a std::collections::HashSet<String>,
+    ) -> Self {
+        Self {
+            current,
+            playing,
+            liked,
+            show_album: true,
+            show_added: false,
+            added: None,
+            dense: false,
+        }
+    }
+}
+
+/// The column header above a track table.
+pub fn track_table_header(ui: &mut Ui, table: &TrackTable<'_>) {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::hover());
+    let painter = ui.painter();
+    let y = rect.center().y;
+
+    paint_text(
+        painter,
+        Pos2::new(rect.left() + 40.0, y),
+        Align2::RIGHT_CENTER,
+        "#",
+        theme::font(11.5),
+        theme::TEXT_FAINT,
+        40.0,
+    );
+    paint_text(
+        painter,
+        Pos2::new(rect.left() + 104.0, y),
+        Align2::LEFT_CENTER,
+        "TYTUŁ",
+        theme::font(11.5),
+        theme::TEXT_FAINT,
+        200.0,
+    );
+
+    let mut right = rect.right() - 16.0;
+    paint_text(
+        painter,
+        Pos2::new(right, y),
+        Align2::RIGHT_CENTER,
+        "CZAS",
+        theme::font(11.5),
+        theme::TEXT_FAINT,
+        60.0,
+    );
+    right -= 64.0;
+
+    if table.show_added {
+        paint_text(
+            painter,
+            Pos2::new(right, y),
+            Align2::RIGHT_CENTER,
+            "DODANO",
+            theme::font(11.5),
+            theme::TEXT_FAINT,
+            110.0,
+        );
+        right -= 120.0;
+    }
+
+    if table.show_album {
+        let width = (rect.width() * 0.26).clamp(120.0, 260.0);
+        paint_text(
+            painter,
+            Pos2::new(right - width, y),
+            Align2::LEFT_CENTER,
+            "ALBUM",
+            theme::font(11.5),
+            theme::TEXT_FAINT,
+            width,
+        );
+    }
+
+    divider(ui);
+}
+
+pub fn track_table(
     ui: &mut Ui,
     tracks: &[Track],
-    current: Option<&str>,
-    playing: bool,
-    show_album: bool,
-) -> TrackListResponse {
-    let mut result = TrackListResponse::default();
+    table: &TrackTable<'_>,
+) -> Option<TrackAction> {
+    let mut action: Option<TrackAction> = None;
     let width = ui.available_width();
-    let number_width = 30.0;
-    let art_size = 40.0;
-    let duration_width = 52.0;
-    let row_height = 52.0;
+    let row_height = if table.dense { 44.0 } else { 52.0 };
+    let art_size = if table.dense { 36.0 } else { 40.0 };
 
     for (index, track) in tracks.iter().enumerate() {
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
         let hovered = response.hovered();
-        let is_current = current
+        let is_current = table
+            .current
             .map(|id| track.id.as_deref() == Some(id))
             .unwrap_or(false);
+        let is_liked = track
+            .id
+            .as_ref()
+            .map(|id| table.liked.contains(id))
+            .unwrap_or(false);
 
-        if hovered {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(6), theme::SURFACE_2);
+        if hovered || is_current {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(4),
+                if is_current {
+                    theme::alpha(theme::TEXT, 0.07)
+                } else {
+                    theme::alpha(theme::TEXT, 0.05)
+                },
+            );
         }
 
-        let painter = ui.painter();
-        let center_y = rect.center().y;
-
-        // Track number, or a play glyph on hover, or the "playing" bars.
+        // --- number / play / bars ------------------------------------------
+        let number_rect = Rect::from_min_size(rect.min, Vec2::new(64.0, row_height));
         if hovered {
             paint_icon(
-                painter,
-                Rect::from_center_size(
-                    Pos2::new(rect.left() + number_width * 0.5 + 4.0, center_y),
-                    Vec2::splat(14.0),
-                ),
+                ui.painter(),
+                Rect::from_center_size(number_rect.center(), Vec2::splat(14.0)),
                 Icon::Play,
                 theme::TEXT,
             );
-        } else if is_current && playing {
+        } else if is_current && table.playing {
             paint_icon(
-                painter,
-                Rect::from_center_size(
-                    Pos2::new(rect.left() + number_width * 0.5 + 4.0, center_y),
-                    Vec2::splat(14.0),
-                ),
+                ui.painter(),
+                Rect::from_center_size(number_rect.center(), Vec2::splat(14.0)),
                 Icon::Bars,
                 theme::GREEN,
             );
         } else {
             paint_text(
-                painter,
-                Pos2::new(rect.left() + number_width + 4.0, center_y),
+                ui.painter(),
+                Pos2::new(rect.left() + 56.0, rect.center().y),
                 Align2::RIGHT_CENTER,
                 &(index + 1).to_string(),
-                theme::font(13.0),
-                theme::TEXT_FAINT,
-                100.0,
+                theme::font(13.5),
+                theme::TEXT_MUTED,
+                40.0,
             );
         }
 
+        // --- cover + title / artist ----------------------------------------
         let art_rect = Rect::from_min_size(
-            Pos2::new(rect.left() + number_width + 16.0, center_y - art_size / 2.0),
+            Pos2::new(rect.left() + 72.0, rect.center().y - art_size / 2.0),
             Vec2::splat(art_size),
         );
         paint_cover(
-            painter,
+            ui.painter(),
             art_rect,
             track.art().as_deref(),
             &track.name,
-            4.0,
+            3.0,
             Some(ui),
         );
 
-        let text_left = art_rect.right() + 12.0;
-        let album_width = if show_album && width > 700.0 {
-            180.0
+        let title_left = art_rect.right() + 12.0;
+
+        // --- right hand columns --------------------------------------------
+        let mut right = rect.right() - 16.0;
+        paint_text(
+            ui.painter(),
+            Pos2::new(right, rect.center().y),
+            Align2::RIGHT_CENTER,
+            &track.duration_label(),
+            theme::font(13.0),
+            theme::TEXT_MUTED,
+            48.0,
+        );
+        right -= 60.0;
+
+        let more_rect = Rect::from_min_size(
+            Pos2::new(right - 28.0, rect.center().y - 14.0),
+            Vec2::splat(28.0),
+        );
+        let more_response = ui.interact(
+            more_rect,
+            ui.id().with(("track-more", index)),
+            Sense::click(),
+        );
+        if hovered || more_response.hovered() {
+            paint_icon(
+                ui.painter(),
+                Rect::from_center_size(more_rect.center(), Vec2::splat(16.0)),
+                Icon::More,
+                theme::TEXT_MUTED,
+            );
+        }
+        right -= 34.0;
+
+        let like_rect = Rect::from_min_size(
+            Pos2::new(right - 28.0, rect.center().y - 14.0),
+            Vec2::splat(28.0),
+        );
+        let like_response = ui.interact(
+            like_rect,
+            ui.id().with(("track-like", index)),
+            Sense::click(),
+        );
+        if is_liked || hovered || like_response.hovered() {
+            paint_icon(
+                ui.painter(),
+                Rect::from_center_size(like_rect.center(), Vec2::splat(16.0)),
+                if is_liked {
+                    Icon::HeartFilled
+                } else {
+                    Icon::Heart
+                },
+                if is_liked { theme::GREEN } else { theme::TEXT_MUTED },
+            );
+        }
+        right -= 34.0;
+
+        if table.show_added {
+            let added = table
+                .added
+                .and_then(|added| added.get(index))
+                .map(|value| crate::spotify::models::format_added(value))
+                .unwrap_or_default();
+            paint_text(
+                ui.painter(),
+                Pos2::new(right, rect.center().y),
+                Align2::RIGHT_CENTER,
+                &added,
+                theme::font(12.5),
+                theme::TEXT_MUTED,
+                110.0,
+            );
+            right -= 120.0;
+        }
+
+        let album_width = if table.show_album {
+            (rect.width() * 0.26).clamp(120.0, 260.0)
         } else {
             0.0
         };
-        let text_width =
-            (rect.right() - duration_width - 16.0 - text_left - album_width - 16.0).max(60.0);
-        let title_color = if is_current {
-            theme::GREEN
-        } else {
-            theme::TEXT
-        };
+        if album_width > 0.0 {
+            paint_text(
+                ui.painter(),
+                Pos2::new(right - album_width, rect.center().y),
+                Align2::LEFT_CENTER,
+                &track.album_name(),
+                theme::font(12.5),
+                theme::TEXT_MUTED,
+                album_width - 12.0,
+            );
+            right -= album_width + 8.0;
+        }
 
+        let text_width = (right - title_left).max(80.0);
+        let title_color = if is_current { theme::GREEN } else { theme::TEXT };
         paint_text(
-            painter,
-            Pos2::new(text_left, center_y - 9.0),
+            ui.painter(),
+            Pos2::new(title_left, rect.center().y - 9.0),
             Align2::LEFT_CENTER,
             &track.name,
-            theme::font(13.5),
+            theme::font(14.0),
             title_color,
             text_width,
         );
         paint_text(
-            painter,
-            Pos2::new(text_left, center_y + 9.0),
+            ui.painter(),
+            Pos2::new(title_left, rect.center().y + 9.0),
             Align2::LEFT_CENTER,
             &track.artists_line(),
-            theme::font(11.5),
+            theme::font(12.0),
             theme::TEXT_MUTED,
             text_width,
         );
 
-        if album_width > 0.0 {
-            paint_text(
-                painter,
-                Pos2::new(rect.right() - duration_width - album_width, center_y),
-                Align2::LEFT_CENTER,
-                &track.album_name(),
-                theme::font(11.5),
-                theme::TEXT_MUTED,
-                album_width - 12.0,
-            );
+        // --- interactions ---------------------------------------------------
+        if like_response.clicked() {
+            action = Some(TrackAction::ToggleLike(index));
+        } else if more_response.clicked() {
+            // handled by the popup below
+        } else if response.clicked() {
+            action = Some(TrackAction::Play(index));
         }
 
-        paint_text(
-            painter,
-            Pos2::new(rect.right() - 12.0, center_y),
-            Align2::RIGHT_CENTER,
-            &track.duration_label(),
-            theme::font(12.0),
-            theme::TEXT_MUTED,
-            duration_width,
-        );
+        let menu = |ui: &mut Ui, action: &mut Option<TrackAction>| {
+            if ui.button("Odtwarzaj").clicked() {
+                *action = Some(TrackAction::Play(index));
+                ui.close();
+            }
+            if ui.button("Dodaj do kolejki").clicked() {
+                *action = Some(TrackAction::AddToQueue(index));
+                ui.close();
+            }
+            if ui
+                .button(if is_liked {
+                    "Usuń z polubionych"
+                } else {
+                    "Polub"
+                })
+                .clicked()
+            {
+                *action = Some(TrackAction::ToggleLike(index));
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Przejdź do albumu").clicked() {
+                *action = Some(TrackAction::OpenAlbum(index));
+                ui.close();
+            }
+            if ui.button("Przejdź do artysty").clicked() {
+                *action = Some(TrackAction::OpenArtist(index));
+                ui.close();
+            }
+        };
 
-        if response.clicked() {
-            result.play = Some(index);
-        }
+        let _ = egui::Popup::menu(&more_response).show(|ui| menu(ui, &mut action));
+        let _ = response.context_menu(|ui| menu(ui, &mut action));
+
     }
 
-    result
+    action
 }
 
 // ------------------------------------------------------------------- progress
@@ -1234,4 +1470,263 @@ pub fn divider(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
     ui.painter()
         .rect_filled(rect, CornerRadius::ZERO, theme::BORDER);
+}
+
+// --------------------------------------------------------------- shared bits
+
+/// A rounded "card" panel, like Spotify's rounded sections.
+pub fn panel_frame(fill: Color32, radius: u8) -> egui::Frame {
+    egui::Frame::new()
+        .fill(fill)
+        .corner_radius(CornerRadius::same(radius))
+        .inner_margin(egui::Margin::symmetric(14, 12))
+}
+
+pub fn icon_text_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
+    let width = 34.0 + label.chars().count() as f32 * 7.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
+    let hovered = response.hovered();
+    let color = if hovered { theme::TEXT } else { theme::TEXT_MUTED };
+    paint_icon(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.left() + 14.0, rect.center().y),
+            Vec2::splat(16.0),
+        ),
+        icon,
+        color,
+    );
+    paint_text(
+        ui.painter(),
+        Pos2::new(rect.left() + 28.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::font(13.0),
+        color,
+        rect.width() - 32.0,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A row in the library sidebar (playlist cover, or a round artist photo).
+pub fn library_item(
+    ui: &mut Ui,
+    title: &str,
+    subtitle: &str,
+    art: Option<&str>,
+    seed: &str,
+    circular: bool,
+    selected: bool,
+) -> Response {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 56.0), Sense::click());
+    let hovered = response.hovered();
+
+    if selected || hovered {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(6),
+            if selected {
+                theme::alpha(theme::TEXT, 0.1)
+            } else {
+                theme::alpha(theme::TEXT, 0.05)
+            },
+        );
+    }
+
+    let art_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 8.0, rect.center().y - 22.0),
+        Vec2::splat(44.0),
+    );
+    paint_cover(
+        ui.painter(),
+        art_rect,
+        art,
+        seed,
+        if circular { 22.0 } else { 4.0 },
+        Some(ui),
+    );
+
+    let text_left = art_rect.right() + 12.0;
+    let max_width = (rect.right() - text_left - 8.0).max(40.0);
+    paint_text(
+        ui.painter(),
+        Pos2::new(text_left, rect.center().y - 9.0),
+        Align2::LEFT_CENTER,
+        title,
+        theme::font(13.5),
+        theme::TEXT,
+        max_width,
+    );
+    paint_text(
+        ui.painter(),
+        Pos2::new(text_left, rect.center().y + 9.0),
+        Align2::LEFT_CENTER,
+        subtitle,
+        theme::font(11.5),
+        theme::TEXT_MUTED,
+        max_width,
+    );
+
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+// -------------------------------------------------------------------- heroes
+
+pub struct Hero<'a> {
+    pub kind: &'a str,
+    pub title: &'a str,
+    pub description: Option<&'a str>,
+    pub meta: String,
+    pub art: Option<&'a str>,
+    pub seed: &'a str,
+    pub circular: bool,
+}
+
+/// The big header at the top of a playlist / album / artist page.
+pub fn hero(ui: &mut Ui, data: &Hero<'_>) {
+    let width = ui.available_width();
+    let height = 214.0;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+
+    let art_size = 184.0;
+    let art_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 4.0, rect.bottom() - art_size - 10.0),
+        Vec2::splat(art_size),
+    );
+    paint_cover(
+        ui.painter(),
+        art_rect,
+        data.art,
+        data.seed,
+        if data.circular { art_size / 2.0 } else { 6.0 },
+        Some(ui),
+    );
+
+    let painter = ui.painter();
+    let text_left = art_rect.right() + 22.0;
+    let max_width = (rect.right() - text_left - 8.0).max(160.0);
+    let mut y = art_rect.top() + 2.0;
+
+    let kind = fitted_text(
+        painter,
+        &data.kind.to_uppercase(),
+        theme::font(11.5),
+        theme::TEXT,
+        max_width,
+    );
+    painter.galley(Pos2::new(text_left, y), kind.clone(), theme::TEXT);
+    y += kind.size().y + 6.0;
+
+    let title = painter.layout(data.title.to_owned(), theme::font(38.0), theme::TEXT, max_width);
+    let title_height = title.size().y.min(100.0);
+    painter.galley(Pos2::new(text_left, y), title, theme::TEXT);
+    y += title_height + 10.0;
+
+    if let Some(description) = data.description {
+        if !description.trim().is_empty() {
+            let description = painter.layout(
+                description.to_owned(),
+                theme::font(12.5),
+                theme::TEXT_MUTED,
+                max_width,
+            );
+            let height = description.size().y.min(40.0);
+            painter.galley(Pos2::new(text_left, y), description, theme::TEXT_MUTED);
+            y += height + 8.0;
+        }
+    }
+
+    let meta = fitted_text(
+        painter,
+        &data.meta,
+        theme::font(12.5),
+        theme::TEXT_MUTED,
+        max_width,
+    );
+    painter.galley(Pos2::new(text_left, y), meta, theme::TEXT_MUTED);
+}
+
+// ------------------------------------------------------------- browse tiles
+
+/// A coloured "Browse all" tile from the search page.
+pub fn browse_tile(ui: &mut Ui, label: &str, seed: &str, width: f32) -> Response {
+    let height = (width * 0.62).max(72.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+
+    let (top, bottom) = crate::demo::cover_colors(seed);
+    gradient_round_rect(ui.painter(), rect, 8.0, theme::mix(top, theme::TEXT, 0.12), bottom);
+
+    paint_text(
+        ui.painter(),
+        Pos2::new(rect.left() + 14.0, rect.top() + 16.0),
+        Align2::LEFT_CENTER,
+        label,
+        theme::font(17.0),
+        theme::TEXT,
+        rect.width() - 28.0,
+    );
+
+    let initial = label
+        .chars()
+        .next()
+        .map(|character| character.to_uppercase().to_string())
+        .unwrap_or_default();
+    ui.painter().text(
+        Pos2::new(rect.right() - 14.0, rect.bottom() - 10.0),
+        Align2::RIGHT_BOTTOM,
+        initial,
+        FontId::proportional(rect.height() * 0.42),
+        theme::alpha(Color32::WHITE, 0.22),
+    );
+
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+// ------------------------------------------------------------- queue / rows
+
+/// A compact row for the "Next in queue" list in the now-playing panel.
+pub fn queue_row(ui: &mut Ui, track: &Track, is_current: bool) -> Response {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 52.0), Sense::click());
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), theme::alpha(theme::TEXT, 0.06));
+    }
+
+    let art_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 4.0, rect.center().y - 20.0),
+        Vec2::splat(40.0),
+    );
+    paint_cover(
+        ui.painter(),
+        art_rect,
+        track.art().as_deref(),
+        &track.name,
+        4.0,
+        Some(ui),
+    );
+
+    let text_left = art_rect.right() + 10.0;
+    let max_width = (rect.right() - text_left - 8.0).max(40.0);
+    paint_text(
+        ui.painter(),
+        Pos2::new(text_left, rect.center().y - 8.0),
+        Align2::LEFT_CENTER,
+        &track.name,
+        theme::font(13.0),
+        if is_current { theme::GREEN } else { theme::TEXT },
+        max_width,
+    );
+    paint_text(
+        ui.painter(),
+        Pos2::new(text_left, rect.center().y + 9.0),
+        Align2::LEFT_CENTER,
+        &track.artists_line(),
+        theme::font(11.5),
+        theme::TEXT_MUTED,
+        max_width,
+    );
+
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
