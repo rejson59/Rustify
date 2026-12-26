@@ -943,6 +943,12 @@ pub enum TrackAction {
     AddToQueue(usize),
     OpenAlbum(usize),
     OpenArtist(usize),
+    /// `(row, playlist id)` — "Dodaj do playlisty" from the row menu.
+    AddToPlaylist(usize, String),
+    /// Drop the row from the playlist we are looking at.
+    RemoveFromPlaylist(usize),
+    /// Drag & drop: `insert_at` is the slot the row was dropped into (`0..=len`).
+    MoveTrack { from: usize, insert_at: usize },
 }
 
 pub struct TrackTable<'a> {
@@ -954,6 +960,12 @@ pub struct TrackTable<'a> {
     /// ISO timestamps, aligned with `tracks`, for the "added" column.
     pub added: Option<&'a [String]>,
     pub dense: bool,
+    /// `(id, name)` of the playlists the user may add to, for the row menu.
+    pub playlists: &'a [(String, String)],
+    /// Show "Usuń z playlisty" (the open playlist is ours).
+    pub own_playlist: bool,
+    /// Allow dragging rows to reorder.
+    pub reorderable: bool,
 }
 
 impl<'a> TrackTable<'a> {
@@ -970,7 +982,28 @@ impl<'a> TrackTable<'a> {
             show_added: false,
             added: None,
             dense: false,
+            playlists: &[],
+            own_playlist: false,
+            reorderable: false,
         }
+    }
+
+    /// Offer "Dodaj do playlisty" with these `(id, name)` entries.
+    pub fn with_playlists(mut self, playlists: &'a [(String, String)]) -> Self {
+        self.playlists = playlists;
+        self
+    }
+
+    /// The playlist on screen belongs to the user: allow removing tracks.
+    pub fn own_playlist(mut self, own: bool) -> Self {
+        self.own_playlist = own;
+        self
+    }
+
+    /// Allow drag & drop reordering.
+    pub fn reorderable(mut self, reorderable: bool) -> Self {
+        self.reorderable = reorderable;
+        self
     }
 }
 
@@ -1048,7 +1081,12 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
     let art_size = if table.dense { 36.0 } else { 40.0 };
 
     for (index, track) in tracks.iter().enumerate() {
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
+        let sense = if table.reorderable {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        };
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_height), sense);
         let hovered = response.hovered();
         let is_current = table
             .current
@@ -1265,6 +1303,21 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
                 *action = Some(TrackAction::ToggleLike(index));
                 ui.close();
             }
+            if !table.playlists.is_empty() {
+                ui.menu_button("Dodaj do playlisty", |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(280.0)
+                        .show(ui, |ui| {
+                            for (id, name) in table.playlists {
+                                if ui.button(name).clicked() {
+                                    *action =
+                                        Some(TrackAction::AddToPlaylist(index, id.clone()));
+                                    ui.close();
+                                }
+                            }
+                        });
+                });
+            }
             ui.separator();
             if ui.button("Przejdź do albumu").clicked() {
                 *action = Some(TrackAction::OpenAlbum(index));
@@ -1274,10 +1327,63 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
                 *action = Some(TrackAction::OpenArtist(index));
                 ui.close();
             }
+            if table.own_playlist {
+                ui.separator();
+                if ui.button("Usuń z playlisty").clicked() {
+                    *action = Some(TrackAction::RemoveFromPlaylist(index));
+                    ui.close();
+                }
+            }
         };
 
         let _ = egui::Popup::menu(&more_response).show(|ui| menu(ui, &mut action));
         let _ = response.context_menu(|ui| menu(ui, &mut action));
+
+        // --- drag & drop reordering ----------------------------------------
+        if !table.reorderable {
+            continue;
+        }
+
+        if response.drag_started() {
+            response.dnd_set_drag_payload(index);
+        }
+
+        let pointer_y = ui
+            .ctx()
+            .pointer_interact_pos()
+            .map(|position| position.y)
+            .unwrap_or(rect.center().y);
+        let insert_at = if pointer_y > rect.center().y {
+            index + 1
+        } else {
+            index
+        };
+
+        // Where the dragged row would land — draw the same green line Spotify does.
+        if let Some(payload) = response.dnd_hover_payload::<usize>() {
+            let from = *payload;
+            if insert_at != from && insert_at != from + 1 {
+                let y = if insert_at > index {
+                    rect.bottom()
+                } else {
+                    rect.top()
+                };
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(rect.left() + 6.0, y),
+                        Pos2::new(rect.right() - 76.0, y),
+                    ],
+                    Stroke::new(2.0, theme::GREEN),
+                );
+            }
+        }
+
+        if let Some(payload) = response.dnd_release_payload::<usize>() {
+            let from = *payload;
+            if insert_at != from && insert_at != from + 1 {
+                action = Some(TrackAction::MoveTrack { from, insert_at });
+            }
+        }
     }
 
     action

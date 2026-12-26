@@ -16,6 +16,8 @@ pub struct ArtistData<'a> {
     pub current: Option<&'a str>,
     pub playing: bool,
     pub liked: &'a HashSet<String>,
+    /// Playlists the user may add a track to: `(id, name)`.
+    pub playlists: &'a [(String, String)],
 }
 
 pub enum ArtistAction {
@@ -25,6 +27,7 @@ pub enum ArtistAction {
     AddToQueue(usize),
     OpenAlbum(String),
     ToggleFollow(String),
+    AddToPlaylist(usize, String),
 }
 
 pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
@@ -135,6 +138,9 @@ pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
             show_added: false,
             added: None,
             dense: true,
+            playlists: data.playlists,
+            own_playlist: false,
+            reorderable: false,
         };
 
         if let Some(track_action) = widgets::track_table(ui, &top, &table) {
@@ -151,6 +157,12 @@ pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
                 TrackAction::OpenArtist(index) => {
                     let _ = index;
                     ArtistAction::PlayTop
+                }
+                TrackAction::AddToPlaylist(index, playlist_id) => {
+                    ArtistAction::AddToPlaylist(index, playlist_id)
+                }
+                TrackAction::RemoveFromPlaylist(_) | TrackAction::MoveTrack { .. } => {
+                    return action;
                 }
             });
         }

@@ -526,6 +526,83 @@ impl Spotify {
         )
     }
 
+    /// `POST /playlists/{id}/tracks` — append (or insert at `position`).
+    pub fn playlist_add_tracks(
+        &self,
+        playlist_id: &str,
+        uris: &[String],
+        position: Option<u32>,
+    ) -> ApiResult<()> {
+        let mut body = json!({ "uris": uris });
+        if let Some(position) = position {
+            body["position"] = json!(position);
+        }
+        self.send(
+            Method::POST,
+            &format!("/playlists/{}/tracks", auth::encode(playlist_id)),
+            Some(body),
+        )
+    }
+
+    /// `DELETE /playlists/{id}/tracks` — drop one specific occurrence.
+    pub fn playlist_remove_track(
+        &self,
+        playlist_id: &str,
+        uri: &str,
+        position: usize,
+    ) -> ApiResult<()> {
+        let body = json!({ "tracks": [{ "uri": uri, "positions": [position] }] });
+        self.send(
+            Method::DELETE,
+            &format!("/playlists/{}/tracks", auth::encode(playlist_id)),
+            Some(body),
+        )
+    }
+
+    /// `PUT /playlists/{id}/tracks` — move a single track (drag & drop).
+    ///
+    /// `insert_before` is the final index the track should land on: Spotify counts
+    /// it in the list *after* the range is taken out, which is exactly the index
+    /// the user dropped it at.
+    pub fn playlist_move_track(
+        &self,
+        playlist_id: &str,
+        range_start: usize,
+        insert_before: usize,
+    ) -> ApiResult<()> {
+        let body = json!({
+            "range_start": range_start,
+            "insert_before": insert_before,
+            "range_length": 1,
+        });
+        self.send(
+            Method::PUT,
+            &format!("/playlists/{}/tracks", auth::encode(playlist_id)),
+            Some(body),
+        )
+    }
+
+    /// `PUT /playlists/{id}` — rename or re-describe a playlist we own.
+    pub fn playlist_set_details(
+        &self,
+        playlist_id: &str,
+        name: Option<&str>,
+        description: Option<&str>,
+    ) -> ApiResult<()> {
+        let mut body = json!({});
+        if let Some(name) = name {
+            body["name"] = json!(name);
+        }
+        if let Some(description) = description {
+            body["description"] = json!(description);
+        }
+        self.send(
+            Method::PUT,
+            &format!("/playlists/{}", auth::encode(playlist_id)),
+            Some(body),
+        )
+    }
+
     /// Add or remove a track from the user's "Liked songs".
     pub fn set_saved(&self, track_id: &str, saved: bool) -> ApiResult<()> {
         let method = if saved { Method::PUT } else { Method::DELETE };

@@ -1849,6 +1849,25 @@ impl Rustify {
             _ => None,
         };
 
+        // Playlists the user may add to (only ours — Spotify rejects the rest).
+        let my_id = self
+            .profile
+            .as_ref()
+            .map(|profile| profile.id.clone())
+            .unwrap_or_default();
+        let my_playlists: Vec<(String, String)> = self
+            .library
+            .playlists
+            .iter()
+            .filter(|playlist| {
+                self.demo
+                    || playlist.owner.id.as_deref().is_none_or(|owner| {
+                        owner == my_id.as_str() || my_id.is_empty() || owner == "me"
+                    })
+            })
+            .map(|playlist| (playlist.id.clone(), playlist.name.clone()))
+            .collect();
+
         let mut playlist_action: Option<playlist::PlaylistAction> = None;
         let mut album_action: Option<album::AlbumAction> = None;
         let mut artist_action: Option<artist::ArtistAction> = None;
@@ -1903,6 +1922,7 @@ impl Rustify {
                                 current: current_track.as_deref(),
                                 playing,
                                 liked: &liked,
+                                playlists: &my_playlists,
                             },
                         );
                         self.search.query = query;
@@ -1940,6 +1960,8 @@ impl Rustify {
                                     playing,
                                     liked: &liked,
                                     liked_view: true,
+                                    playlists: &my_playlists,
+                                    editable: false,
                                 },
                             );
                         } else {
@@ -1949,6 +1971,9 @@ impl Rustify {
                     }
                     View::Playlist(id) => {
                         let cached = self.library.playlist(id).cloned();
+                        let editable = my_playlists
+                            .iter()
+                            .any(|(playlist_id, _)| playlist_id == id);
                         match &cached {
                             Some(item) => {
                                 playlist_action = playlist::show(
@@ -1984,6 +2009,7 @@ impl Rustify {
                                         current: current_track.as_deref(),
                                         playing,
                                         liked: &liked,
+                                        playlists: &my_playlists,
                                     },
                                 );
                             }
@@ -2042,6 +2068,7 @@ impl Rustify {
                                         current: current_track.as_deref(),
                                         playing,
                                         liked: &liked,
+                                        playlists: &my_playlists,
                                     },
                                 );
                             }
@@ -2102,6 +2129,31 @@ impl Rustify {
             }
             Some(playlist::PlaylistAction::OpenAlbum(id)) => self.open_album(id),
             Some(playlist::PlaylistAction::OpenArtist(id)) => self.open_artist(id),
+            Some(playlist::PlaylistAction::AddToPlaylist(index, playlist_id)) => {
+                if let Some(track) = self.playlist_track(index, &view) {
+                    self.add_track_to_playlist(&playlist_id, &track);
+                }
+            }
+            Some(playlist::PlaylistAction::RemoveTrack(index)) => match &view {
+                View::Liked => {
+                    if let Some(track) = self.playlist_track(index, &view) {
+                        self.toggle_like_track(&track);
+                    }
+                }
+                View::Playlist(id) => {
+                    let id = id.clone();
+                    if let Some(track) = self.playlist_track(index, &view) {
+                        self.remove_playlist_track(&id, index, &track);
+                    }
+                }
+                _ => {}
+            },
+            Some(playlist::PlaylistAction::MoveTrack { from, insert_at }) => {
+                if let View::Playlist(id) = &view {
+                    let id = id.clone();
+                    self.move_playlist_track(&id, from, insert_at);
+                }
+            }
             None => {}
         }
 
@@ -2130,6 +2182,11 @@ impl Rustify {
             }
             Some(album::AlbumAction::OpenArtist(id)) => self.open_artist(id),
             Some(album::AlbumAction::ToggleSaved(id)) => self.toggle_album_saved(id),
+            Some(album::AlbumAction::AddToPlaylist(index, playlist_id)) => {
+                if let Some(track) = self.album_track(index, &view) {
+                    self.add_track_to_playlist(&playlist_id, &track);
+                }
+            }
             None => {}
         }
 
@@ -2182,6 +2239,19 @@ impl Rustify {
             }
             Some(artist::ArtistAction::OpenAlbum(id)) => self.open_album(id),
             Some(artist::ArtistAction::ToggleFollow(id)) => self.toggle_follow_artist(id),
+            Some(artist::ArtistAction::AddToPlaylist(index, playlist_id)) => {
+                if let View::Artist(id) = &view {
+                    if let Some(track) = self
+                        .library
+                        .artist_top_tracks
+                        .get(id)
+                        .and_then(|tracks| tracks.get(index))
+                        .cloned()
+                    {
+                        self.add_track_to_playlist(&playlist_id, &track);
+                    }
+                }
+            }
             None => {}
         }
 
@@ -2207,6 +2277,9 @@ impl Rustify {
             Some(search::SearchAction::OpenAlbum(id)) => self.open_album(id),
             Some(search::SearchAction::OpenArtist(id)) => self.open_artist(id),
             Some(search::SearchAction::OpenShow(id)) => self.open_show(id),
+            Some(search::SearchAction::AddToPlaylist(track, playlist_id)) => {
+                self.add_track_to_playlist(&playlist_id, &track)
+            }
             None => {}
         }
 
@@ -2248,6 +2321,117 @@ impl Rustify {
             }
             None => {}
         }
+    }
+
+    /// "Dodaj do playlisty" — add one track to a playlist of ours.
+    fn add_track_to_playlist(&mut self, playlist_id: &str, track: &Track) {
+        if track.uri.is_empty() {
+            self.toast(
+                "Ten utwór nie ma linku do Spotify — nie da się go dodać.",
+                true,
+            );
+            return;
+        }
+        let name = self
+            .library
+            .playlist(playlist_id)
+            .or_else(|| self.library.summary(playlist_id))
+            .map(|playlist| playlist.name.clone())
+            .unwrap_or_else(|| "playlista".to_string());
+
+        if let Some(playlist) = self
+            .library
+            .playlist_mut(playlist_id)
+            .or_else(|| self.library.summary_mut(playlist_id))
+        {
+            if let Some(tracks) = playlist.tracks.as_mut() {
+                tracks.total = tracks.total.saturating_add(1);
+                tracks.items.push(crate::spotify::models::PlaylistTrack {
+                    track: Some(track.clone()),
+                    added_at: None,
+                });
+            }
+        }
+
+        if self.demo {
+            self.toast(format!("Dodano do „{name}” (tryb demo)."), false);
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        let id = playlist_id.to_string();
+        let uri = track.uri.clone();
+        self.net.spawn(move |_| match spotify.playlist_add_tracks(&id, &[uri], None) {
+            Ok(()) => Some(Event::Done(format!("Dodano do „{name}”"))),
+            Err(error) => Some(Event::Error(error.to_string())),
+        });
+    }
+
+    /// "Usuń z playlisty" — the row disappears immediately, the API follows.
+    fn remove_playlist_track(&mut self, playlist_id: &str, index: usize, track: &Track) {
+        let name = self
+            .library
+            .playlist(playlist_id)
+            .map(|playlist| playlist.name.clone())
+            .unwrap_or_default();
+
+        if let Some(playlist) = self.library.playlist_mut(playlist_id) {
+            if let Some(tracks) = playlist.tracks.as_mut() {
+                if index < tracks.items.len() {
+                    tracks.items.remove(index);
+                    tracks.total = tracks.total.saturating_sub(1);
+                }
+            }
+        }
+
+        if self.demo {
+            self.toast(format!("Usunięto z „{name}” (tryb demo)."), false);
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        let id = playlist_id.to_string();
+        let uri = track.uri.clone();
+        self.net
+            .spawn(move |_| match spotify.playlist_remove_track(&id, &uri, index) {
+                Ok(()) => Some(Event::Done(format!("Usunięto z „{name}”"))),
+                Err(error) => Some(Event::Error(error.to_string())),
+            });
+    }
+
+    /// Drag & drop: `insert_at` is a slot between rows (`0..=len`).
+    fn move_playlist_track(&mut self, playlist_id: &str, from: usize, insert_at: usize) {
+        let to = if insert_at > from {
+            insert_at.saturating_sub(1)
+        } else {
+            insert_at
+        };
+
+        if let Some(playlist) = self.library.playlist_mut(playlist_id) {
+            if let Some(tracks) = playlist.tracks.as_mut() {
+                if from < tracks.items.len() && to < tracks.items.len() {
+                    let item = tracks.items.remove(from);
+                    tracks.items.insert(to, item);
+                }
+            }
+        }
+
+        if self.demo || from == to {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        let id = playlist_id.to_string();
+        // Spotify counts `insert_before` in the list *after* the range is taken
+        // out, so the final index is exactly what we dropped the row on.
+        self.net
+            .spawn(move |_| match spotify.playlist_move_track(&id, from, to) {
+                Ok(()) => None,
+                Err(error) => Some(Event::Error(error.to_string())),
+            });
     }
 
     fn playlist_track(&self, index: usize, view: &View) -> Option<Track> {

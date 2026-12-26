@@ -14,6 +14,10 @@ pub struct PlaylistData<'a> {
     pub playing: bool,
     pub liked: &'a HashSet<String>,
     pub liked_view: bool,
+    /// Playlists the user may add a track to: `(id, name)`.
+    pub playlists: &'a [(String, String)],
+    /// True when this playlist belongs to the user (edit + reorder allowed).
+    pub editable: bool,
 }
 
 pub enum PlaylistAction {
@@ -24,6 +28,12 @@ pub enum PlaylistAction {
     AddToQueue(usize),
     OpenAlbum(String),
     OpenArtist(String),
+    /// Add `row` to another playlist (`0` = the id).
+    AddToPlaylist(usize, String),
+    /// Remove `row` from the playlist we are looking at.
+    RemoveTrack(usize),
+    /// Drag & drop: move `from` to the `insert_at` slot.
+    MoveTrack { from: usize, insert_at: usize },
 }
 
 pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction> {
@@ -132,6 +142,9 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
             None
         },
         dense: false,
+        playlists: data.playlists,
+        own_playlist: data.editable,
+        reorderable: data.editable,
     };
 
     widgets::track_table_header(ui, &table);
@@ -156,6 +169,13 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
                     .and_then(|artist| artist.id.clone())
                     .unwrap_or_default(),
             ),
+            TrackAction::AddToPlaylist(index, playlist_id) => {
+                PlaylistAction::AddToPlaylist(index, playlist_id)
+            }
+            TrackAction::RemoveFromPlaylist(index) => PlaylistAction::RemoveTrack(index),
+            TrackAction::MoveTrack { from, insert_at } => {
+                PlaylistAction::MoveTrack { from, insert_at }
+            }
         });
     }
 
@@ -163,6 +183,8 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
     ui.label(
         RichText::new(if data.liked_view {
             "Polubione utwory są zsynchronizowane z Twoim kontem Spotify."
+        } else if data.editable {
+            "Twoja playlista — przeciągnij wiersz, żeby zmienić kolejność, albo usuń go z menu ⋯."
         } else {
             "Playlista jest zsynchronizowana z Twoim kontem Spotify."
         })

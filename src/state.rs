@@ -311,6 +311,16 @@ impl Library {
         self.details.get(id)
     }
 
+    pub fn playlist_mut(&mut self, id: &str) -> Option<&mut Playlist> {
+        self.details.get_mut(id)
+    }
+
+    /// The playlist as the sidebar knows it (used when a detail page is not
+    /// loaded yet and we still want to edit it).
+    pub fn summary_mut(&mut self, id: &str) -> Option<&mut Playlist> {
+        self.playlists.iter_mut().find(|playlist| playlist.id == id)
+    }
+
     pub fn summary(&self, id: &str) -> Option<&Playlist> {
         self.playlists.iter().find(|playlist| playlist.id == id)
     }

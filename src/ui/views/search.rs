@@ -25,6 +25,8 @@ pub struct SearchState<'a> {
     pub current: Option<&'a str>,
     pub playing: bool,
     pub liked: &'a HashSet<String>,
+    /// Playlists the user may add a track to: `(id, name)`.
+    pub playlists: &'a [(String, String)],
 }
 
 pub enum SearchAction {
@@ -37,6 +39,7 @@ pub enum SearchAction {
     OpenAlbum(String),
     OpenArtist(String),
     OpenShow(String),
+    AddToPlaylist(Box<Track>, String),
 }
 
 const BROWSE: &[&str] = &[
@@ -234,6 +237,9 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
             show_added: false,
             added: None,
             dense: false,
+            playlists: state.playlists,
+            own_playlist: false,
+            reorderable: false,
         };
 
         if let Some(track_action) = widgets::track_table(ui, &shown, &table) {
@@ -259,6 +265,12 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                         .and_then(|artist| artist.id.clone())
                         .unwrap_or_default(),
                 ),
+                TrackAction::AddToPlaylist(index, playlist_id) => {
+                    SearchAction::AddToPlaylist(Box::new(shown[index].clone()), playlist_id)
+                }
+                TrackAction::RemoveFromPlaylist(_) | TrackAction::MoveTrack { .. } => {
+                    return action;
+                }
             });
         }
         ui.add_space(20.0);

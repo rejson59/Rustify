@@ -14,6 +14,8 @@ pub struct AlbumData<'a> {
     pub current: Option<&'a str>,
     pub playing: bool,
     pub liked: &'a HashSet<String>,
+    /// Playlists the user may add a track to: `(id, name)`.
+    pub playlists: &'a [(String, String)],
 }
 
 pub enum AlbumAction {
@@ -23,6 +25,7 @@ pub enum AlbumAction {
     AddToQueue(usize),
     OpenArtist(String),
     ToggleSaved(String),
+    AddToPlaylist(usize, String),
 }
 
 pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
@@ -149,6 +152,9 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
         show_added: false,
         added: None,
         dense: false,
+        playlists: data.playlists,
+        own_playlist: false,
+        reorderable: false,
     };
 
     widgets::track_table_header(ui, &table);
@@ -170,6 +176,13 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
                     .and_then(|artist| artist.id.clone())
                     .unwrap_or_default(),
             ),
+            TrackAction::AddToPlaylist(index, playlist_id) => {
+                AlbumAction::AddToPlaylist(index, playlist_id)
+            }
+            // Albums are not editable: those menus are never shown here.
+            TrackAction::RemoveFromPlaylist(_) | TrackAction::MoveTrack { .. } => {
+                return action;
+            }
         });
     }
 
