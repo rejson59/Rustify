@@ -23,6 +23,7 @@ use super::{ApiError, ApiResult};
 pub const SCOPES: &str = "user-read-private user-read-email user-read-playback-state \
 user-modify-playback-state user-read-currently-playing user-read-recently-played \
 user-library-read user-library-modify user-follow-read user-follow-modify user-top-read \
+streaming app-remote-control user-read-playback-position \
 playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public";
 
 const AUTHORIZE_ENDPOINT: &str = "https://accounts.spotify.com/authorize";

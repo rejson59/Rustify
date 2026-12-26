@@ -38,6 +38,8 @@ pub enum Event {
     Queue(Vec<Track>),
     /// Accent colour extracted from a cover (`url`, `colour`).
     Palette(String, egui::Color32),
+    /// Local Connect device: the name when it registered, or why it failed.
+    LocalDevice(Result<String, String>),
     Playback(Option<PlaybackState>),
     Devices(Vec<Device>),
     /// A control command (play/pause/seek/…) finished successfully.

@@ -21,6 +21,14 @@ use crate::ui::theme;
 use crate::ui::views::{album, artist, home, library, login, now_playing, playlist, search, show};
 use crate::ui::widgets::{self, Icon};
 
+/// What our own Connect device is doing (see `src/audio.rs`).
+#[derive(Clone, PartialEq, Eq)]
+enum LocalAudio {
+    Starting,
+    Ready(String),
+    Failed(String),
+}
+
 const SIDEBAR_WIDTH: f32 = 316.0;
 const RIGHT_PANEL_WIDTH: f32 = 320.0;
 
@@ -60,6 +68,8 @@ pub struct Rustify {
     show_new_playlist: bool,
     /// Set when Ctrl+F asks the global search box to take focus.
     focus_search: bool,
+    /// Local playback status (`None` = not started, e.g. demo mode).
+    local_audio: Option<LocalAudio>,
     /// Live search: query we last asked for, and when the user stopped typing.
     search_last_typed: Option<Instant>,
     search_pending: String,
@@ -110,6 +120,7 @@ impl Rustify {
             new_playlist_name: String::new(),
             show_new_playlist: false,
             focus_search: false,
+            local_audio: None,
             search_last_typed: None,
             search_pending: String::new(),
             settings_client_id: config.client_id().unwrap_or_default(),
@@ -146,10 +157,58 @@ impl Rustify {
             Ok(spotify) => {
                 self.spotify = Some(Arc::new(spotify));
                 self.profile = None;
+                self.start_local_audio();
                 self.refresh_all();
             }
             Err(error) => self.toast(error.to_string(), true),
         }
+    }
+
+    /// Boot our own Spotify Connect device (librespot).
+    fn start_local_audio(&mut self) {
+        if self.demo {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        self.local_audio = Some(LocalAudio::Starting);
+        crate::audio::spawn(spotify, self.net.clone());
+    }
+
+    /// The device our play commands should target: the active device if there is
+    /// one, otherwise our own Connect device (so "play" just works, like Spotify).
+    fn preferred_device_id(&self) -> Option<String> {
+        if self.player.has_device && self.player.device.is_some() {
+            return None;
+        }
+        self.local_device_id()
+    }
+
+    fn local_device_id(&self) -> Option<String> {
+        self.devices
+            .iter()
+            .find(|device| device.name == crate::audio::DEVICE_NAME)
+            .and_then(|device| device.id.clone())
+    }
+
+    /// Move playback onto our own Connect device ("play here").
+    fn transfer_to_self(&mut self) {
+        if self.demo {
+            self.toast("Tryb demo: odtwarzanie lokalne jest wyłączone.", true);
+            return;
+        }
+        match self.local_device_id() {
+            Some(id) => self.transfer_to(id),
+            None => self.toast(
+                "Urządzenie „Rustify” jeszcze się nie pojawiło na liście — spróbuj za chwilę.",
+                true,
+            ),
+        }
+    }
+
+    fn local_audio_ready(&self) -> bool {
+        matches!(self.local_audio, Some(LocalAudio::Ready(_)))
     }
 
     fn refresh_all(&mut self) {
@@ -321,6 +380,7 @@ impl Rustify {
         self.login.message = None;
         self.auth_url = None;
         self.show_settings = false;
+        self.local_audio = None;
     }
 
     fn start_login(&mut self) {
@@ -497,6 +557,27 @@ impl Rustify {
                         self.search.results = Some(results);
                     }
                     self.search.loading = false;
+                }
+                Event::LocalDevice(Ok(name)) => {
+                    self.local_audio = Some(LocalAudio::Ready(name.clone()));
+                    self.toast(
+                        format!("{name} jest teraz urządzeniem Spotify — możesz grać tutaj."),
+                        false,
+                    );
+                    // The device list now has a new entry; refresh it.
+                    if let Some(spotify) = self.spotify.clone() {
+                        self.net.spawn(move |_| match spotify.devices() {
+                            Ok(devices) => Some(Event::Devices(devices)),
+                            Err(_) => None,
+                        });
+                    }
+                }
+                Event::LocalDevice(Err(message)) => {
+                    let first_time = !matches!(self.local_audio, Some(LocalAudio::Failed(_)));
+                    self.local_audio = Some(LocalAudio::Failed(message.clone()));
+                    if first_time {
+                        self.toast(format!("Lokalne odtwarzanie: {message}"), true);
+                    }
                 }
                 Event::Playback(state) => self.player.apply(state),
                 Event::Devices(devices) => self.devices = devices,
@@ -931,7 +1012,8 @@ impl Rustify {
         };
         let uri = format!("spotify:playlist:{id}");
         let offset = offset.map(|value| value as u32);
-        self.run_action(move || spotify.play_context(&uri, offset));
+        let device = self.preferred_device_id();
+        self.run_action(move || spotify.play_context(&uri, offset, device.as_deref()));
     }
 
     fn play_album(&mut self, id: &str, offset: Option<usize>) {
@@ -956,7 +1038,8 @@ impl Rustify {
         };
         let uri = format!("spotify:album:{id}");
         let offset = offset.map(|value| value as u32);
-        self.run_action(move || spotify.play_context(&uri, offset));
+        let device = self.preferred_device_id();
+        self.run_action(move || spotify.play_context(&uri, offset, device.as_deref()));
     }
 
     fn play_artist_top(&mut self, id: &str) {
@@ -1003,7 +1086,8 @@ impl Rustify {
             return;
         };
         uris.truncate(20);
-        self.run_action(move || spotify.play_uris(&uris, None));
+        let device = self.preferred_device_id();
+        self.run_action(move || spotify.play_uris(&uris, None, device.as_deref()));
     }
 
     fn play_track(&mut self, track: Track) {
@@ -1021,7 +1105,8 @@ impl Rustify {
             return;
         };
         let uri = track.uri.clone();
-        self.run_action(move || spotify.play_uris(&[uri], None));
+        let device = self.preferred_device_id();
+        self.run_action(move || spotify.play_uris(&[uri], None, device.as_deref()));
     }
 
     fn play_episode(&mut self, episode: crate::spotify::models::Episode) {
@@ -1036,7 +1121,8 @@ impl Rustify {
         let Some(spotify) = self.spotify.clone() else {
             return;
         };
-        self.run_action(move || spotify.play_uris(&[uri], None));
+        let device = self.preferred_device_id();
+        self.run_action(move || spotify.play_uris(&[uri], None, device.as_deref()));
     }
 
     fn play_liked(&mut self) {
@@ -1065,7 +1151,8 @@ impl Rustify {
         if uris.is_empty() {
             return;
         }
-        self.run_action(move || spotify.play_uris(&uris, None));
+        let device = self.preferred_device_id();
+        self.run_action(move || spotify.play_uris(&uris, None, device.as_deref()));
     }
 
     fn toggle_like_track(&mut self, track: &Track) {
@@ -2449,6 +2536,8 @@ impl Rustify {
         let mut logout = false;
         let mut demo = false;
         let mut copy: Option<String> = None;
+        let mut play_here = false;
+        let mut retry_audio = false;
 
         egui::Window::new("Ustawienia")
             .open(&mut open)
@@ -2547,6 +2636,66 @@ impl Rustify {
                 ui.add_space(12.0);
                 widgets::divider(ui);
                 ui.add_space(8.0);
+
+                ui.label(
+                    RichText::new("Odtwarzanie lokalne")
+                        .size(15.0)
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.add_space(4.0);
+                match &self.local_audio {
+                    Some(LocalAudio::Ready(name)) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "Urządzenie „{name}” jest zarejestrowane w Spotify — dźwięk wychodzi z tej aplikacji."
+                            ))
+                            .size(11.5)
+                            .color(theme::GREEN),
+                        );
+                        ui.add_space(6.0);
+                        if widgets::ghost_button(ui, "Odtwarzaj tutaj").clicked() {
+                            play_here = true;
+                        }
+                    }
+                    Some(LocalAudio::Starting) => {
+                        ui.label(
+                            RichText::new("Rejestruję urządzenie w Spotify…")
+                                .size(11.5)
+                                .color(theme::TEXT_MUTED),
+                        );
+                    }
+                    Some(LocalAudio::Failed(message)) => {
+                        ui.label(
+                            RichText::new(message)
+                                .size(11.5)
+                                .color(theme::DANGER),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(
+                                "Wymagane: konto Premium i sprawne wyjście audio w systemie. Bez tego Rustify działa jak pilot.",
+                            )
+                            .size(10.5)
+                            .color(theme::TEXT_FAINT),
+                        );
+                        ui.add_space(6.0);
+                        if widgets::ghost_button(ui, "Spróbuj ponownie").clicked() {
+                            retry_audio = true;
+                        }
+                    }
+                    None => {
+                        ui.label(
+                            RichText::new("Nieaktywne (tryb demo albo brak logowania).")
+                                .size(11.5)
+                                .color(theme::TEXT_MUTED),
+                        );
+                    }
+                }
+
+                ui.add_space(12.0);
+                widgets::divider(ui);
+                ui.add_space(8.0);
                 ui.label(
                     RichText::new(format!(
                         "Rustify {} — MIT — nieoficjalny klient Spotify",
@@ -2567,6 +2716,13 @@ impl Rustify {
         if demo {
             self.show_settings = false;
             self.start_demo();
+        }
+        if play_here {
+            self.show_settings = false;
+            self.transfer_to_self();
+        }
+        if retry_audio {
+            self.start_local_audio();
         }
     }
 

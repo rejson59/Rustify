@@ -71,8 +71,12 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 - **Kolejka** — prawy panel pokazuje, co leci dalej; „Dodaj do kolejki” z każdego wiersza.
 - **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność,
   shuffle, repeat, wybór urządzenia Spotify (Connect), serce.
-- **Sterowanie każdym urządzeniem** — telefon, głośnik, konsola: Rustify jest pilotem do Twojego
-  konta, a postęp odtwarzania jest wygładzany lokalnie między odpytaniami API.
+- **Dźwięk wychodzi z Rustify** — wbudowany `librespot` rejestruje aplikację jako urządzenie
+  Spotify Connect („Rustify”, typ Computer); klik w utwór gra od razu tutaj, bez otwierania
+  oficjalnej aplikacji. Głośność, pauza, next i kolejka idą przez Web API do tego urządzenia,
+  a postęp jest wygładzany lokalnie między odpytaniami API.
+- **Pilot do reszty** — telefon, głośnik, konsola: z listy urządzeń przeniesiesz odtwarzanie
+  tam iz powrotem; „Odtwarzaj tutaj” w ustawieniach wraca na komputer.
 - **Tryb demo** — pełny interfejs na wymyślonych danych (playlisty, albumy, artyści), bez konta.
 - **Zero zależności od przeglądarki** — egui + `glow` (OpenGL). Build ~13 MB, start < 0,5 s.
 
@@ -82,8 +86,8 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 
 ## Czego jeszcze nie ma (roadmap)
 
-- [ ] Odtwarzanie **w samym Rustify** (wbudowany `librespot` → Rustify jako urządzenie Connect,
-      bez otwierania oficjalnej aplikacji) — największa brakująca rzecz
+- [x] Odtwarzanie **w samym Rustify** (wbudowany `librespot` → Rustify jako urządzenie Connect,
+      bez otwierania oficjalnej aplikacji)
 - [ ] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
 - [ ] Profil użytkownika jako widok, teksty piosenek, canvas
 - [ ] Tryb offline i ustawienia jakości dźwięku
@@ -182,6 +186,13 @@ cargo test
 cargo run -- --demo
 ```
 
+Pierwszy build z domyślnym `local-playback` kompiluje `librespot` (kilka minut). Na Linuksie
+potrzebne są nagłówki ALSA: `sudo apt install libasound2-dev`. Wersja „pilot” bez dźwięku:
+
+```bash
+cargo run --no-default-features
+```
+
 CI (GitHub Actions) na każdym pushu robi `cargo check --all-targets` + `cargo test` na Ubuntu,
 buduje binarkę release i sprawdza `cargo fmt`. Przy pull requeście dochodzą osobne joby
 `check (windows)` i `check (macOS)` — macOS jest „informacyjny” (`continue-on-error`), bo pule
@@ -193,8 +204,15 @@ runnerów Apple bywają zakorkowane i job potrafi czekać w kolejce kilkanaście
 **Czy to działa bez konta Premium?** Interfejs, biblioteka i szukanie — tak. Sterowanie
 odtwarzaniem przez Web API wymaga Premium (ograniczenie Spotify, nie Rustify).
 
-**Czy Rustify odtwarza muzykę sam?** Nie — na razie steruje urządzeniami Spotify na Twoim koncie.
-Wbudowany odtwarzacz (`librespot`) jest pierwszym punktem roadmapy.
+**Czy Rustify odtwarza muzykę sam?** Tak. Wbudowany `librespot` (feature `local-playback`,
+domyślnie włączony) rejestruje Rustify jako urządzenie Spotify Connect i dekoduje audio lokalnie
+— tak jak oficjalny klient. Wymaga akceptacji Spotify: konto Premium i działające wyjście audio
+(ALSA/PulseAudio na Linuksie, WASAPI na Windows, CoreAudio na macOS). Sam interfejs bez dźwięku
+zbudujesz przez `cargo build --no-default-features` — wtedy Rustify jest pilotem.
+
+**Dlaczego w Ustawieniach widzę „Nie mogę połączyć się ze Spotify”?** To log z `librespot`:
+najczęściej konto bez Premium, brak karty dźwiękowej (kontener/CI) albo zajęte wyjście audio.
+Interfejs działa dalej — po prostu nie gra lokalnie.
 
 **Gdzie jest Client Secret?** Nigdzie. To publiczny klient PKCE, secret nie jest potrzebny i nie
 powinien być wkładany do aplikacji desktopowej.

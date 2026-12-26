@@ -9,6 +9,13 @@ readme = "README.md"
 repository = "https://github.com/rejson59/Rustify"
 default-run = "rustify"
 
+[features]
+# Local playback: Rustify registers itself as a Spotify Connect device and plays
+# the audio itself (librespot). Turn it off with `--no-default-features` if you
+# only want the lightweight remote control build.
+default = ["local-playback"]
+local-playback = ["dep:librespot", "dep:tokio"]
+
 [dependencies]
 # --- UI: egui via eframe, GL backend (lighter + faster to build than wgpu) ---
 eframe = { version = "0.38", default-features = false, features = [
@@ -37,6 +44,19 @@ reqwest = { version = "0.12", default-features = false, features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# --- Local playback (optional, on by default) ---
+librespot = { version = "0.8", optional = true, default-features = false, features = [
+    "rustls-tls-native-roots",
+    "rodio-backend",
+    "with-libmdns",
+] }
+tokio = { version = "1", optional = true, features = [
+    "rt",
+    "rt-multi-thread",
+    "time",
+    "macros",
+] }
 
 # --- Auth (OAuth2 PKCE) ---
 sha2 = "0.10"

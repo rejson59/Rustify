@@ -67,6 +67,11 @@ impl Spotify {
         write_token(&self.token_path, &token)
     }
 
+    /// A fresh access token for librespot (refreshing it if needed).
+    pub fn audio_token(&self) -> ApiResult<String> {
+        self.access_token()
+    }
+
     fn access_token(&self) -> ApiResult<String> {
         let now = auth::now_unix();
         {
@@ -486,21 +491,39 @@ impl Spotify {
     }
 
     /// Start playing a context (`spotify:playlist:…`, `spotify:album:…`).
-    pub fn play_context(&self, uri: &str, offset: Option<u32>) -> ApiResult<()> {
+    pub fn play_context(
+        &self,
+        uri: &str,
+        offset: Option<u32>,
+        device_id: Option<&str>,
+    ) -> ApiResult<()> {
         let mut body = json!({ "context_uri": uri });
         if let Some(position) = offset {
             body["offset"] = json!({ "position": position });
         }
-        self.send(Method::PUT, "/me/player/play", Some(body))
+        self.send(
+            Method::PUT,
+            &device_path("/me/player/play", device_id),
+            Some(body),
+        )
     }
 
     /// Start playing an explicit list of tracks.
-    pub fn play_uris(&self, uris: &[String], offset: Option<u32>) -> ApiResult<()> {
+    pub fn play_uris(
+        &self,
+        uris: &[String],
+        offset: Option<u32>,
+        device_id: Option<&str>,
+    ) -> ApiResult<()> {
         let mut body = json!({ "uris": uris });
         if let Some(position) = offset {
             body["offset"] = json!({ "position": position });
         }
-        self.send(Method::PUT, "/me/player/play", Some(body))
+        self.send(
+            Method::PUT,
+            &device_path("/me/player/play", device_id),
+            Some(body),
+        )
     }
 
     /// Add or remove a track from the user's "Liked songs".
@@ -533,6 +556,15 @@ fn decode<T: DeserializeOwned>(response: reqwest::blocking::Response) -> ApiResu
         return Err(status_error(status.as_u16(), &text));
     }
     Ok(serde_json::from_str::<T>(&text)?)
+}
+
+/// `/me/player/play?device_id=…` — lets us start playback on our own device
+/// even when Spotify has no active device yet.
+fn device_path(path: &str, device_id: Option<&str>) -> String {
+    match device_id {
+        Some(id) if !id.is_empty() => format!("{path}?device_id={}", auth::encode(id)),
+        _ => path.to_string(),
+    }
 }
 
 /// Pull the `after=…` cursor out of a `/me/following` "next" URL.
