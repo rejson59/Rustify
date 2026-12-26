@@ -18,9 +18,7 @@ use crate::state::{
     Home, Library, LibraryFilter, LibrarySort, Nav, Player, Repeat, Search, Toast, View,
 };
 use crate::ui::theme;
-use crate::ui::views::{
-    album, artist, home, library, login, now_playing, playlist, search, show,
-};
+use crate::ui::views::{album, artist, home, library, login, now_playing, playlist, search, show};
 use crate::ui::widgets::{self, Icon};
 
 const SIDEBAR_WIDTH: f32 = 316.0;
@@ -443,10 +441,8 @@ impl Rustify {
                     self.library.artist_albums.insert(id, albums);
                 }
                 Event::SavedAlbums(albums) => {
-                    self.library.saved_album_ids = albums
-                        .iter()
-                        .filter_map(|album| album.id.clone())
-                        .collect();
+                    self.library.saved_album_ids =
+                        albums.iter().filter_map(|album| album.id.clone()).collect();
                     self.library.albums = albums;
                     self.library.loading_albums = false;
                 }
@@ -1191,10 +1187,12 @@ impl Rustify {
             return;
         };
 
-        self.net.spawn(move |_| match spotify.create_playlist(&user_id, &name, false) {
-            Ok(playlist) => Some(Event::PlaylistCreated(Box::new(playlist))),
-            Err(error) => Some(Event::Error(error.to_string())),
-        });
+        self.net.spawn(
+            move |_| match spotify.create_playlist(&user_id, &name, false) {
+                Ok(playlist) => Some(Event::PlaylistCreated(Box::new(playlist))),
+                Err(error) => Some(Event::Error(error.to_string())),
+            },
+        );
     }
 
     fn add_to_queue(&mut self, track: &Track) {
@@ -1473,8 +1471,13 @@ impl Rustify {
                     }
                 }
 
-                let add =
-                    widgets::icon_button(ui, Icon::Plus, 24.0, theme::TEXT_MUTED, "Utwórz playlistę");
+                let add = widgets::icon_button(
+                    ui,
+                    Icon::Plus,
+                    24.0,
+                    theme::TEXT_MUTED,
+                    "Utwórz playlistę",
+                );
 
                 // "＋" opens Spotify's little "create playlist" popup.
                 let mut create = false;

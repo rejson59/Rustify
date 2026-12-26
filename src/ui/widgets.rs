@@ -1801,11 +1801,8 @@ pub fn episode_row(
 
     // play / pause badge over the artwork on hover
     if hovered {
-        ui.painter().circle_filled(
-            art_rect.center(),
-            16.0,
-            theme::alpha(Color32::BLACK, 0.55),
-        );
+        ui.painter()
+            .circle_filled(art_rect.center(), 16.0, theme::alpha(Color32::BLACK, 0.55));
         paint_icon(
             ui.painter(),
             Rect::from_center_size(art_rect.center(), Vec2::splat(12.0)),
@@ -1828,7 +1825,11 @@ pub fn episode_row(
         Align2::LEFT_CENTER,
         &episode.name,
         theme::font(14.0),
-        if is_current { theme::GREEN } else { theme::TEXT },
+        if is_current {
+            theme::GREEN
+        } else {
+            theme::TEXT
+        },
         max_width,
     );
 

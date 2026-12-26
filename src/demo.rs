@@ -338,7 +338,9 @@ pub fn shows() -> Vec<Show> {
 }
 
 pub fn show(id: &str) -> Option<Show> {
-    shows().into_iter().find(|show| show.id.as_deref() == Some(id))
+    shows()
+        .into_iter()
+        .find(|show| show.id.as_deref() == Some(id))
 }
 
 pub fn artist_top_tracks(id: &str) -> Vec<Track> {

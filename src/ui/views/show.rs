@@ -26,7 +26,10 @@ pub fn show(ui: &mut egui::Ui, data: ShowData<'_>) -> Option<ShowAction> {
         .publisher
         .clone()
         .unwrap_or_else(|| "Podcast".to_string());
-    let meta = format!("{publisher}  •  {} odcinków", data.show.total_episodes.unwrap_or(episodes.len() as u32));
+    let meta = format!(
+        "{publisher}  •  {} odcinków",
+        data.show.total_episodes.unwrap_or(episodes.len() as u32)
+    );
 
     widgets::hero(
         ui,

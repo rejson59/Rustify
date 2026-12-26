@@ -650,10 +650,7 @@ impl Show {
 
     pub fn play_uri(&self) -> String {
         if self.uri.is_empty() {
-            format!(
-                "spotify:show:{}",
-                self.id.clone().unwrap_or_default()
-            )
+            format!("spotify:show:{}", self.id.clone().unwrap_or_default())
         } else {
             self.uri.clone()
         }

@@ -302,8 +302,7 @@ impl Spotify {
     }
 
     pub fn show(&self, id: &str) -> ApiResult<Show> {
-        let mut show: Show =
-            self.get(&format!("/shows/{}?market=from_token", auth::encode(id)))?;
+        let mut show: Show = self.get(&format!("/shows/{}?market=from_token", auth::encode(id)))?;
         self.fill_show_episodes(&mut show, id);
         Ok(show)
     }
@@ -350,10 +349,7 @@ impl Spotify {
         let method = if follow { Method::PUT } else { Method::DELETE };
         self.send(
             method,
-            &format!(
-                "/me/following?type=artist&ids={}",
-                auth::encode(artist_id)
-            ),
+            &format!("/me/following?type=artist&ids={}", auth::encode(artist_id)),
             None,
         )
     }
