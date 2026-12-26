@@ -1,0 +1,63 @@
+//! A tiny "async runtime": background threads that send `Event`s back to the UI
+//! thread through a channel, and ask egui for a repaint when they are done.
+
+use std::sync::mpsc::{channel, Receiver, Sender};
+
+use eframe::egui;
+
+use crate::spotify::auth::StoredToken;
+use crate::spotify::{Device, PlaybackState, Playlist, SearchResults, Track, UserProfile};
+
+#[derive(Debug)]
+pub enum Event {
+    /// The URL the user should open in a browser.
+    AuthUrl(String),
+    AuthFailed(String),
+    LoggedIn {
+        token: StoredToken,
+        profile: UserProfile,
+    },
+    Profile(UserProfile),
+    Playlists(Vec<Playlist>),
+    Playlist(Box<Playlist>),
+    LikedSongs(Vec<Track>),
+    Recent(Vec<Track>),
+    Search(String, SearchResults),
+    Playback(Option<PlaybackState>),
+    Devices(Vec<Device>),
+    /// A control command (play/pause/seek/…) finished successfully.
+    Done(String),
+    Error(String),
+}
+
+#[derive(Clone)]
+pub struct Net {
+    ctx: egui::Context,
+    tx: Sender<Event>,
+}
+
+impl Net {
+    pub fn new(ctx: egui::Context) -> (Self, Receiver<Event>) {
+        let (tx, rx) = channel();
+        (Self { ctx, tx }, rx)
+    }
+
+    pub fn send(&self, event: Event) {
+        let _ = self.tx.send(event);
+        self.ctx.request_repaint();
+    }
+
+    /// Run `job` on a background thread. The job gets a `&Net` so it can emit
+    /// progress events before it produces its final one.
+    pub fn spawn<F>(&self, job: F)
+    where
+        F: FnOnce(&Net) -> Option<Event> + Send + 'static,
+    {
+        let net = self.clone();
+        std::thread::spawn(move || {
+            if let Some(event) = job(&net) {
+                net.send(event);
+            }
+        });
+    }
+}

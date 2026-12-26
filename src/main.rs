@@ -1,10 +1,30 @@
+//! Rustify — a native Spotify client written in Rust.
+//!
+//! `cargo run`            → normal start (remembers your login)
+//! `cargo run -- --demo`  → offline demo with made-up data
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod app;
+mod config;
+mod demo;
+mod net;
+mod spotify;
+mod state;
+mod ui;
+
+use eframe::egui;
 
 fn main() -> eframe::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let demo = args
+        .iter()
+        .any(|argument| argument == "--demo" || argument == "-d");
+
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([960.0, 600.0])
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1280.0, 820.0])
+            .with_min_inner_size([980.0, 620.0])
             .with_title("Rustify")
             .with_app_id("rustify"),
         renderer: eframe::Renderer::Glow,
@@ -14,6 +34,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Rustify",
         options,
-        Box::new(|cc| Ok(Box::new(app::Rustify::new(cc)))),
+        Box::new(move |cc| Ok(Box::new(app::Rustify::new(cc, demo)))),
     )
 }

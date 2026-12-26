@@ -1,0 +1,293 @@
+//! Application state: navigation, the player model and per-view caches.
+
+use std::collections::HashMap;
+use std::time::Instant;
+
+use crate::spotify::models::{Device, PlaybackState, Playlist, SearchResults, Track};
+
+// ------------------------------------------------------------------ navigation
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum View {
+    Home,
+    Search,
+    Library,
+    Playlist(String),
+    Liked,
+}
+
+impl View {
+    pub fn is_playlist(&self, id: &str) -> bool {
+        matches!(self, View::Playlist(current) if current == id)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Nav {
+    stack: Vec<View>,
+    index: usize,
+}
+
+impl Default for Nav {
+    fn default() -> Self {
+        Self {
+            stack: vec![View::Home],
+            index: 0,
+        }
+    }
+}
+
+impl Nav {
+    pub fn current(&self) -> View {
+        self.stack
+            .get(self.index)
+            .cloned()
+            .unwrap_or(View::Home)
+    }
+
+    pub fn open(&mut self, view: View) {
+        if self.current() == view {
+            return;
+        }
+        self.stack.truncate(self.index + 1);
+        self.stack.push(view);
+        self.index = self.stack.len() - 1;
+        if self.stack.len() > 64 {
+            self.stack.remove(0);
+            self.index = self.index.saturating_sub(1);
+        }
+    }
+
+    /// Replace the current entry (e.g. switching tabs instead of stacking them).
+    pub fn replace(&mut self, view: View) {
+        if let Some(slot) = self.stack.get_mut(self.index) {
+            *slot = view;
+        } else {
+            self.stack.push(view);
+            self.index = 0;
+        }
+    }
+
+    pub fn back(&mut self) -> bool {
+        if self.index > 0 {
+            self.index -= 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn forward(&mut self) -> bool {
+        if self.index + 1 < self.stack.len() {
+            self.index += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn can_back(&self) -> bool {
+        self.index > 0
+    }
+
+    pub fn can_forward(&self) -> bool {
+        self.index + 1 < self.stack.len()
+    }
+}
+
+// ---------------------------------------------------------------------- player
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Repeat {
+    Off,
+    Context,
+    Track,
+}
+
+impl Repeat {
+    pub fn next(self) -> Self {
+        match self {
+            Repeat::Off => Repeat::Context,
+            Repeat::Context => Repeat::Track,
+            Repeat::Track => Repeat::Off,
+        }
+    }
+
+    pub fn as_api(self) -> &'static str {
+        match self {
+            Repeat::Off => "off",
+            Repeat::Context => "context",
+            Repeat::Track => "track",
+        }
+    }
+
+    pub fn from_api(value: &str) -> Self {
+        match value {
+            "context" => Repeat::Context,
+            "track" => Repeat::Track,
+            _ => Repeat::Off,
+        }
+    }
+}
+
+pub struct Player {
+    pub track: Option<Track>,
+    pub is_playing: bool,
+    pub duration_ms: u64,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub device: Option<Device>,
+    pub volume: f32,
+    /// When `anchor_ms` was true: used to interpolate the position smoothly
+    /// between the (rare) `/me/player` polls.
+    anchor: Instant,
+    anchor_ms: u64,
+    /// Non-empty while the user drags the seek bar.
+    pub scrubbing: Option<f32>,
+    pub has_device: bool,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            track: None,
+            is_playing: false,
+            duration_ms: 0,
+            shuffle: false,
+            repeat: Repeat::Off,
+            device: None,
+            volume: 0.7,
+            anchor: Instant::now(),
+            anchor_ms: 0,
+            scrubbing: None,
+            has_device: false,
+        }
+    }
+}
+
+impl Player {
+    pub fn position_ms(&self) -> u64 {
+        let base = self.anchor_ms;
+        let elapsed = self.anchor.elapsed().as_millis() as u64;
+        let position = if self.is_playing {
+            base.saturating_add(elapsed)
+        } else {
+            base
+        };
+        if self.duration_ms > 0 {
+            position.min(self.duration_ms)
+        } else {
+            position
+        }
+    }
+
+    pub fn progress(&self) -> f32 {
+        if self.duration_ms == 0 {
+            return 0.0;
+        }
+        (self.position_ms() as f32 / self.duration_ms as f32).clamp(0.0, 1.0)
+    }
+
+    pub fn set_position(&mut self, position_ms: u64) {
+        self.anchor = Instant::now();
+        self.anchor_ms = position_ms.min(self.duration_ms);
+    }
+
+    pub fn apply(&mut self, state: Option<PlaybackState>) {
+        match state {
+            Some(state) => {
+                self.has_device = true;
+                self.is_playing = state.is_playing;
+                self.shuffle = state.shuffle_state;
+                self.repeat = Repeat::from_api(&state.repeat_state);
+
+                if let Some(device) = state.device.clone() {
+                    if let Some(volume) = device.volume_percent {
+                        self.volume = (volume as f32 / 100.0).clamp(0.0, 1.0);
+                    }
+                    self.device = Some(device);
+                }
+
+                if let Some(track) = state.item.clone() {
+                    self.duration_ms = track.duration_ms;
+                    self.track = Some(track);
+                }
+
+                self.anchor = Instant::now();
+                self.anchor_ms = state.progress_ms;
+            }
+            None => {
+                self.has_device = false;
+                self.is_playing = false;
+                self.track = None;
+                self.duration_ms = 0;
+                self.device = None;
+                self.anchor = Instant::now();
+                self.anchor_ms = 0;
+            }
+        }
+    }
+
+    pub fn current_track_id(&self) -> Option<String> {
+        self.track.as_ref().and_then(|track| track.id.clone())
+    }
+}
+
+// ---------------------------------------------------------------- view caches
+
+#[derive(Default)]
+pub struct Library {
+    pub playlists: Vec<Playlist>,
+    pub details: HashMap<String, Playlist>,
+    pub liked: Option<Vec<Track>>,
+    pub loading_playlists: bool,
+    pub loading_liked: bool,
+}
+
+impl Library {
+    pub fn playlist(&self, id: &str) -> Option<&Playlist> {
+        self.details.get(id)
+    }
+
+    pub fn summary(&self, id: &str) -> Option<&Playlist> {
+        self.playlists.iter().find(|playlist| playlist.id == id)
+    }
+
+    pub fn is_loading(&self, id: &str) -> bool {
+        !self.details.contains_key(id)
+    }
+}
+
+#[derive(Default)]
+pub struct Search {
+    pub query: String,
+    pub submitted: String,
+    pub results: Option<SearchResults>,
+    pub loading: bool,
+}
+
+#[derive(Default)]
+pub struct Home {
+    pub recent: Vec<Track>,
+    pub loaded: bool,
+}
+
+pub struct Toast {
+    pub text: String,
+    pub error: bool,
+    pub created: Instant,
+}
+
+impl Toast {
+    pub fn new(text: impl Into<String>, error: bool) -> Self {
+        Self {
+            text: text.into(),
+            error,
+            created: Instant::now(),
+        }
+    }
+
+    pub fn age(&self) -> f32 {
+        self.created.elapsed().as_secs_f32()
+    }
+}

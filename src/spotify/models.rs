@@ -1,0 +1,363 @@
+//! JSON models for the bits of the Spotify Web API that Rustify uses.
+//!
+//! Spotify likes to omit fields (especially in playlists and search results),
+//! so almost everything is optional or `#[serde(default)]`.
+
+use serde::Deserialize;
+
+/// A single album cover / artist picture, in one of several sizes.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Image {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+}
+
+impl Image {
+    /// The best looking URL: Spotify returns images biggest first.
+    pub fn best(images: &[Image]) -> Option<String> {
+        images
+            .iter()
+            .find(|image| !image.url.is_empty())
+            .map(|image| image.url.clone())
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Artist {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub images: Vec<Image>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+}
+
+impl Artist {
+    pub fn art(&self) -> Option<String> {
+        Image::best(&self.images)
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Album {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub images: Vec<Image>,
+    #[serde(default)]
+    pub artists: Vec<Artist>,
+    #[serde(default)]
+    pub release_date: Option<String>,
+    #[serde(default)]
+    pub total_tracks: Option<u32>,
+    #[serde(default)]
+    pub album_type: Option<String>,
+    #[serde(default)]
+    pub uri: String,
+}
+
+impl Album {
+    pub fn art(&self) -> Option<String> {
+        Image::best(&self.images)
+    }
+
+    pub fn year(&self) -> Option<String> {
+        self.release_date
+            .as_ref()
+            .and_then(|date| date.get(0..4).map(|year| year.to_string()))
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Track {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub artists: Vec<Artist>,
+    #[serde(default)]
+    pub album: Option<Album>,
+    #[serde(default)]
+    pub track_number: u32,
+    #[serde(default)]
+    pub uri: String,
+    #[serde(default)]
+    pub explicit: bool,
+    #[serde(default)]
+    pub is_playable: Option<bool>,
+}
+
+impl Track {
+    /// `"Artist A, Artist B"`
+    pub fn artists_line(&self) -> String {
+        if self.artists.is_empty() {
+            String::new()
+        } else {
+            self.artists
+                .iter()
+                .map(|artist| artist.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    }
+
+    pub fn art(&self) -> Option<String> {
+        self.album.as_ref().and_then(|album| album.art())
+    }
+
+    pub fn album_name(&self) -> String {
+        self.album
+            .as_ref()
+            .map(|album| album.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// `"3:45"`
+    pub fn duration_label(&self) -> String {
+        format_duration(self.duration_ms)
+    }
+}
+
+/// `330_000` -> `"5:30"`, `3_723_000` -> `"1:02:03"`
+pub fn format_duration(ms: u64) -> String {
+    let total = ms / 1000;
+    let seconds = total % 60;
+    let minutes = (total / 60) % 60;
+    let hours = total / 3600;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
+}
+
+/// Spotify's cursor/offset paging wrapper.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Page<T> {
+    #[serde(default)]
+    pub items: Vec<T>,
+    #[serde(default)]
+    pub total: Option<u32>,
+    #[serde(default)]
+    pub next: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Owner {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub display_name: Option<String>,
+}
+
+impl Owner {
+    pub fn name(&self) -> String {
+        self.display_name
+            .clone()
+            .or_else(|| self.id.clone())
+            .unwrap_or_else(|| "Spotify".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PlaylistTrack {
+    #[serde(default)]
+    pub track: Option<Track>,
+    #[serde(default)]
+    pub added_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PlaylistTracks {
+    #[serde(default)]
+    pub total: u32,
+    #[serde(default)]
+    pub items: Vec<PlaylistTrack>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Playlist {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub images: Vec<Image>,
+    #[serde(default)]
+    pub owner: Owner,
+    #[serde(default)]
+    pub tracks: Option<PlaylistTracks>,
+    #[serde(default)]
+    pub uri: String,
+    #[serde(default)]
+    pub snapshot_id: Option<String>,
+}
+
+impl Playlist {
+    pub fn art(&self) -> Option<String> {
+        Image::best(&self.images)
+    }
+
+    pub fn track_count(&self) -> u32 {
+        self.tracks.as_ref().map(|tracks| tracks.total).unwrap_or(0)
+    }
+
+    /// The tracks that actually exist (playlists can contain removed items).
+    pub fn tracks(&self) -> Vec<Track> {
+        self.tracks
+            .as_ref()
+            .map(|tracks| {
+                tracks
+                    .items
+                    .iter()
+                    .filter_map(|item| item.track.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn uri(&self) -> String {
+        if self.uri.is_empty() {
+            format!("spotify:playlist:{}", self.id)
+        } else {
+            self.uri.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Followers {
+    #[serde(default)]
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UserProfile {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub images: Vec<Image>,
+    #[serde(default)]
+    pub product: Option<String>,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(default)]
+    pub followers: Followers,
+}
+
+impl UserProfile {
+    pub fn name(&self) -> String {
+        self.display_name
+            .clone()
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| self.id.clone())
+    }
+
+    pub fn art(&self) -> Option<String> {
+        Image::best(&self.images)
+    }
+
+    pub fn is_premium(&self) -> bool {
+        self.product
+            .as_deref()
+            .map(|product| product.eq_ignore_ascii_case("premium"))
+            .unwrap_or(false)
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Device {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub is_active: bool,
+    #[serde(default)]
+    pub volume_percent: Option<u32>,
+}
+
+impl Device {
+    /// A small unicode-free icon hint used by the UI.
+    pub fn kind_label(&self) -> &'static str {
+        match self.kind.as_str() {
+            "Computer" => "Komputer",
+            "Smartphone" => "Telefon",
+            "Speaker" => "Głośnik",
+            "TV" => "Telewizor",
+            "Tablet" => "Tablet",
+            "Game Console" => "Konsola",
+            "CastAudio" | "CastVideo" => "Chromecast",
+            "Automobile" => "Samochód",
+            _ => "Urządzenie",
+        }
+    }
+}
+
+/// `/v1/me/player` — what is currently playing, and where.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PlaybackState {
+    #[serde(default)]
+    pub is_playing: bool,
+    #[serde(default)]
+    pub progress_ms: u64,
+    #[serde(default)]
+    pub item: Option<Track>,
+    #[serde(default)]
+    pub device: Option<Device>,
+    #[serde(default)]
+    pub shuffle_state: bool,
+    #[serde(default)]
+    pub repeat_state: String,
+    #[serde(default)]
+    pub currently_playing_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SearchResults {
+    #[serde(default)]
+    pub tracks: Option<Page<Track>>,
+    #[serde(default)]
+    pub albums: Option<Page<Album>>,
+    #[serde(default)]
+    pub artists: Option<Page<Artist>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PlayHistory {
+    #[serde(default)]
+    pub track: Track,
+    #[serde(default)]
+    pub played_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RecentlyPlayed {
+    #[serde(default)]
+    pub items: Vec<PlayHistory>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SavedTrack {
+    #[serde(default)]
+    pub added_at: Option<String>,
+    #[serde(default)]
+    pub track: Track,
+}
