@@ -88,7 +88,6 @@ fn apply(style: &mut egui::Style) {
     style
         .text_styles
         .insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
-
 }
 
 /// Linear interpolation between two colours (in sRGB space — good enough here).

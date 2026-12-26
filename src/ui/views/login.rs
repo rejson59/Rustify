@@ -36,11 +36,7 @@ pub enum LoginAction {
     OpenUrl(String),
 }
 
-pub fn show(
-    ui: &mut egui::Ui,
-    state: &mut LoginState,
-    auth_url: Option<&str>,
-) -> LoginAction {
+pub fn show(ui: &mut egui::Ui, state: &mut LoginState, auth_url: Option<&str>) -> LoginAction {
     let mut action = LoginAction::None;
 
     egui::ScrollArea::vertical()

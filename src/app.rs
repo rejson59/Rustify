@@ -1110,7 +1110,10 @@ impl Rustify {
 
         if let Some(liked) = self.library.liked.as_mut() {
             if now_saved {
-                if !liked.iter().any(|item| item.id.as_deref() == Some(id.as_str())) {
+                if !liked
+                    .iter()
+                    .any(|item| item.id.as_deref() == Some(id.as_str()))
+                {
                     liked.insert(0, track.clone());
                 }
             } else {

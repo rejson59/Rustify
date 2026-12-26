@@ -50,7 +50,7 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
 
         // Liked songs tile --------------------------------------------------
         let (tile_rect, tile_response) =
-            ui.allocate_exact_size(egui::vec2(168.0, 168.0 + 68.0), egui::Sense::click());
+            ui.allocate_exact_size(egui::vec2(168.0, 212.0), egui::Sense::click());
         let hovered = tile_response.hovered();
         ui.painter().rect_filled(
             tile_rect,

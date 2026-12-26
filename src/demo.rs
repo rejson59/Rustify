@@ -326,3 +326,41 @@ fn hsl_to_rgb(hue: f32, saturation: f32, lightness: f32) -> egui::Color32 {
         ((b + m).clamp(0.0, 1.0) * 255.0) as u8,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_demo_playlist_has_real_tracks() {
+        for summary in playlists() {
+            let detail = playlist(&summary.id).expect("demo playlist should exist");
+            assert!(!detail.tracks().is_empty(), "{} is empty", detail.name);
+            assert_eq!(detail.track_count() as usize, detail.tracks().len());
+        }
+    }
+
+    #[test]
+    fn demo_search_ignores_case() {
+        let results = search("BETON");
+        let tracks = results.tracks.expect("tracks").items;
+        assert!(!tracks.is_empty());
+        assert!(tracks
+            .iter()
+            .all(|track| track.artists_line().contains("Beton")));
+    }
+
+    #[test]
+    fn cover_colours_are_stable_per_name() {
+        assert_eq!(cover_colors("Coding Flow"), cover_colors("Coding Flow"));
+        assert_ne!(cover_colors("Coding Flow"), cover_colors("Night Drive"));
+    }
+
+    #[test]
+    fn demo_now_playing_is_a_playable_track() {
+        let state = now_playing();
+        assert!(state.is_playing);
+        assert!(state.item.is_some());
+        assert!(state.item.unwrap().duration_ms > 0);
+    }
+}

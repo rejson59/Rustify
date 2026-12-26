@@ -361,3 +361,50 @@ pub struct SavedTrack {
     #[serde(default)]
     pub track: Track,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_are_formatted_like_spotify() {
+        assert_eq!(format_duration(0), "0:00");
+        assert_eq!(format_duration(59_000), "0:59");
+        assert_eq!(format_duration(217_000), "3:37");
+        assert_eq!(format_duration(3_723_000), "1:02:03");
+    }
+
+    #[test]
+    fn a_playlist_summary_still_knows_its_track_count() {
+        let playlist: Playlist =
+            serde_json::from_str(r#"{"id":"x","name":"X","tracks":{"total":7}}"#).unwrap();
+        assert_eq!(playlist.track_count(), 7);
+        assert!(playlist.tracks().is_empty());
+    }
+
+    #[test]
+    fn removed_tracks_inside_a_playlist_are_skipped() {
+        let playlist: Playlist = serde_json::from_str(
+            r#"{"id":"x","name":"X","tracks":{"total":2,"items":[{"track":null},{"track":{"name":"A"}}]}}"#,
+        )
+        .unwrap();
+        let tracks = playlist.tracks();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].name, "A");
+    }
+
+    #[test]
+    fn search_results_tolerate_missing_sections() {
+        let results: SearchResults = serde_json::from_str(r#"{"tracks":{"items":[]}}"#).unwrap();
+        assert!(results.albums.is_none());
+        assert!(results.tracks.unwrap().items.is_empty());
+    }
+
+    #[test]
+    fn profile_falls_back_to_the_spotify_id() {
+        let profile: UserProfile =
+            serde_json::from_str(r#"{"id":"abc","product":"premium"}"#).unwrap();
+        assert_eq!(profile.name(), "abc");
+        assert!(profile.is_premium());
+    }
+}

@@ -403,3 +403,56 @@ fn parse_token_response(
     }
     Ok(parsed.into_stored(previous_refresh))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_encoding_round_trips() {
+        let value = "http://127.0.0.1:8888/callback?x=zażółć gęślą jaźń";
+        let encoded = encode(value);
+        assert!(!encoded.contains(' '));
+        assert!(encoded.contains("%3A%2F%2F"));
+        assert_eq!(decode(&encoded), value);
+    }
+
+    #[test]
+    fn pkce_challenge_is_base64url_sha256() {
+        let pkce = new_pkce();
+        assert_eq!(pkce.verifier.len(), 96);
+        assert!(pkce
+            .verifier
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric()));
+        assert_eq!(pkce.challenge.len(), 43);
+        assert!(!pkce.challenge.contains('='));
+        assert!(!pkce.challenge.contains('+'));
+        assert!(!pkce.challenge.contains('/'));
+    }
+
+    #[test]
+    fn authorize_url_has_everything_spotify_needs() {
+        let pkce = new_pkce();
+        let url = authorize_url("client id", 8888, &pkce.challenge);
+        assert!(url.starts_with("https://accounts.spotify.com/authorize?"));
+        assert!(url.contains("response_type=code"));
+        assert!(url.contains("code_challenge_method=S256"));
+        assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8888%2Fcallback"));
+        assert!(url.contains("client_id=client%20id"));
+        assert!(url.contains(&pkce.challenge));
+    }
+
+    #[test]
+    fn stale_tokens_are_not_considered_fresh() {
+        let fresh = StoredToken {
+            access_token: "a".into(),
+            refresh_token: None,
+            expires_at: 10_000,
+            scope: None,
+        };
+        assert!(fresh.is_fresh(9_000));
+        assert!(!fresh.is_fresh(9_950));
+        assert!(!StoredToken::default().is_fresh(0));
+    }
+}

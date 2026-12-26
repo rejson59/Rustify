@@ -288,3 +288,74 @@ impl Toast {
         self.created.elapsed().as_secs_f32()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn navigation_remembers_back_and_forward() {
+        let mut nav = Nav::default();
+        assert_eq!(nav.current(), View::Home);
+
+        nav.open(View::Search);
+        nav.open(View::Playlist("abc".to_string()));
+        assert!(nav.can_back());
+
+        nav.back();
+        assert_eq!(nav.current(), View::Search);
+        nav.back();
+        assert_eq!(nav.current(), View::Home);
+        assert!(!nav.can_back());
+
+        nav.forward();
+        assert_eq!(nav.current(), View::Search);
+    }
+
+    #[test]
+    fn opening_something_new_drops_the_forward_history() {
+        let mut nav = Nav::default();
+        nav.open(View::Search);
+        nav.back();
+        assert!(nav.can_forward());
+
+        nav.open(View::Library);
+        assert!(!nav.can_forward());
+        assert_eq!(nav.current(), View::Library);
+    }
+
+    #[test]
+    fn repeat_mode_cycles_off_context_track() {
+        assert_eq!(Repeat::Off.next(), Repeat::Context);
+        assert_eq!(Repeat::Context.next(), Repeat::Track);
+        assert_eq!(Repeat::Track.next(), Repeat::Off);
+        assert_eq!(Repeat::from_api("context"), Repeat::Context);
+        assert_eq!(Repeat::from_api("nonsense"), Repeat::Off);
+    }
+
+    #[test]
+    fn playback_position_is_interpolated_and_clamped() {
+        let mut player = Player::default();
+        player.duration_ms = 1_000;
+        player.is_playing = true;
+        player.set_position(500);
+
+        let position = player.position_ms();
+        assert!((500..560).contains(&position));
+        assert!((0.5..0.56).contains(&player.progress()));
+
+        player.set_position(5_000);
+        assert_eq!(player.position_ms(), 1_000);
+        assert_eq!(player.progress(), 1.0);
+    }
+
+    #[test]
+    fn an_empty_playback_state_clears_the_player() {
+        let mut player = Player::default();
+        player.is_playing = true;
+        player.apply(None);
+        assert!(!player.is_playing);
+        assert!(player.track.is_none());
+        assert_eq!(player.progress(), 0.0);
+    }
+}

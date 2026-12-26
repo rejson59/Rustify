@@ -46,6 +46,11 @@ jobs:
           set -o pipefail
           cargo check --all-targets 2>&1 | tee check.log
 
+      - name: cargo test
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: cargo test --all-targets
+
       - name: Attach compiler output to the commit
         if: failure()
         shell: bash
