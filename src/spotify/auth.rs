@@ -22,7 +22,8 @@ use super::{ApiError, ApiResult};
 /// The permissions Rustify asks for.
 pub const SCOPES: &str = "user-read-private user-read-email user-read-playback-state \
 user-modify-playback-state user-read-currently-playing user-read-recently-played \
-user-library-read user-top-read playlist-read-private playlist-read-collaborative";
+user-library-read user-library-modify user-follow-read user-top-read \
+playlist-read-private playlist-read-collaborative";
 
 const AUTHORIZE_ENDPOINT: &str = "https://accounts.spotify.com/authorize";
 const TOKEN_ENDPOINT: &str = "https://accounts.spotify.com/api/token";

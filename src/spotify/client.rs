@@ -18,6 +18,11 @@ use super::{ApiError, ApiResult};
 
 const API: &str = "https://api.spotify.com/v1";
 
+/// Spotify caps every offset page at 50 items.
+const PAGE_LIMIT: usize = 50;
+/// Sanity cap so a huge library never blocks the UI for minutes.
+const MAX_ITEMS: usize = 1000;
+
 pub fn build_http() -> ApiResult<reqwest::blocking::Client> {
     reqwest::blocking::Client::builder()
         .user_agent(concat!("Rustify/", env!("CARGO_PKG_VERSION")))
@@ -107,6 +112,26 @@ impl Spotify {
         decode(response)
     }
 
+    /// Walk every offset page of a collection endpoint (Spotify limits each
+    /// page to 50 items, so "my library" is never a single request).
+    fn get_paged<T: DeserializeOwned>(&self, path: &str) -> ApiResult<Vec<T>> {
+        let mut items: Vec<T> = Vec::new();
+        let mut offset = 0_usize;
+        loop {
+            let separator = if path.contains('?') { '&' } else { '?' };
+            let page: Page<T> =
+                self.get(&format!("{path}{separator}limit={PAGE_LIMIT}&offset={offset}"))?;
+            let received = page.items.len();
+            let more = page.next.is_some();
+            items.extend(page.items);
+            if !more || received == 0 || items.len() >= MAX_ITEMS {
+                break;
+            }
+            offset += received;
+        }
+        Ok(items)
+    }
+
     fn send(&self, method: Method, path: &str, body: Option<Value>) -> ApiResult<()> {
         let token = self.access_token()?;
         let mut request = self
@@ -132,17 +157,49 @@ impl Spotify {
     }
 
     pub fn my_playlists(&self) -> ApiResult<Vec<Playlist>> {
-        let page: Page<Playlist> = self.get("/me/playlists?limit=50")?;
-        Ok(page.items)
+        self.get_paged("/me/playlists")
     }
 
     pub fn playlist(&self, id: &str) -> ApiResult<Playlist> {
-        self.get(&format!("/playlists/{}", auth::encode(id)))
+        let mut playlist: Playlist = self.get(&format!("/playlists/{}", auth::encode(id)))?;
+        self.fill_playlist_tracks(&mut playlist, id);
+        Ok(playlist)
+    }
+
+    /// `/playlists/{id}` only carries the first 100 tracks; top up the rest.
+    fn fill_playlist_tracks(&self, playlist: &mut Playlist, id: &str) {
+        let Some(tracks) = playlist.tracks.as_mut() else {
+            return;
+        };
+        let total = tracks.total as usize;
+        let mut items: Vec<PlaylistTrack> = std::mem::take(&mut tracks.items);
+
+        while items.len() < total.min(MAX_ITEMS) {
+            let offset = items.len();
+            let page: Page<PlaylistTrack> = match self.get(&format!(
+                "/playlists/{}/tracks?limit=100&offset={offset}",
+                auth::encode(id)
+            )) {
+                Ok(page) => page,
+                // The endpoint was renamed to `/items` on some accounts.
+                Err(_) => break,
+            };
+            let received = page.items.len();
+            items.extend(page.items);
+            if received == 0 {
+                break;
+            }
+        }
+
+        if let Some(tracks) = playlist.tracks.as_mut() {
+            tracks.total = items.len().max(total) as u32;
+            tracks.items = items;
+        }
     }
 
     pub fn liked_songs(&self) -> ApiResult<Vec<Track>> {
-        let page: Page<SavedTrack> = self.get("/me/tracks?limit=100")?;
-        Ok(page.items.into_iter().map(|saved| saved.track).collect())
+        let saved: Vec<SavedTrack> = self.get_paged("/me/tracks")?;
+        Ok(saved.into_iter().map(|item| item.track).collect())
     }
 
     pub fn recently_played(&self) -> ApiResult<Vec<PlayHistory>> {
@@ -176,25 +233,47 @@ impl Spotify {
     }
 
     pub fn artist_albums(&self, id: &str) -> ApiResult<Vec<Album>> {
-        let page: Page<Album> = self.get(&format!(
-            "/artists/{}/albums?include_groups=album,single&limit=24",
+        self.get_paged(&format!(
+            "/artists/{}/albums?include_groups=album,single",
             auth::encode(id)
-        ))?;
-        Ok(page.items)
+        ))
     }
 
     pub fn saved_albums(&self) -> ApiResult<Vec<Album>> {
-        let page: Page<SavedAlbum> = self.get("/me/albums?limit=50")?;
-        Ok(page
-            .items
-            .into_iter()
-            .filter_map(|saved| saved.album)
-            .collect())
+        let saved: Vec<SavedAlbum> = self.get_paged("/me/albums")?;
+        Ok(saved.into_iter().filter_map(|item| item.album).collect())
     }
 
+    /// Followed artists use a cursor (`after`) instead of an offset.
     pub fn followed_artists(&self) -> ApiResult<Vec<Artist>> {
-        let followed: FollowedArtists = self.get("/me/following?type=artist&limit=50")?;
-        Ok(followed.artists.map(|page| page.items).unwrap_or_default())
+        let mut items: Vec<Artist> = Vec::new();
+        let mut after: Option<String> = None;
+
+        loop {
+            let query = match &after {
+                Some(cursor) => format!(
+                    "/me/following?type=artist&limit={PAGE_LIMIT}&after={}",
+                    auth::encode(cursor)
+                ),
+                None => format!("/me/following?type=artist&limit={PAGE_LIMIT}"),
+            };
+
+            let followed: FollowedArtists = self.get(&query)?;
+            let Some(page) = followed.artists else {
+                break;
+            };
+
+            let received = page.items.len();
+            let next = page.next.as_deref().and_then(cursor_after);
+            items.extend(page.items);
+
+            match next {
+                Some(cursor) if received > 0 && items.len() < MAX_ITEMS => after = Some(cursor),
+                _ => break,
+            }
+        }
+
+        Ok(items)
     }
 
     // -------------------------------------------------------------- playback
@@ -336,6 +415,17 @@ fn decode<T: DeserializeOwned>(response: reqwest::blocking::Response) -> ApiResu
     Ok(serde_json::from_str::<T>(&text)?)
 }
 
+/// Pull the `after=…` cursor out of a `/me/following` "next" URL.
+fn cursor_after(url: &str) -> Option<String> {
+    let rest = url.split("after=").nth(1)?;
+    let value = rest.split('&').next()?.trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_string())
+    }
+}
+
 fn status_error(code: u16, body: &str) -> ApiError {
     let spotify_message = serde_json::from_str::<Value>(body).ok().and_then(|value| {
         value
@@ -346,6 +436,11 @@ fn status_error(code: u16, body: &str) -> ApiError {
     });
 
     let message = match spotify_message {
+        Some(message) if code == 403 && message.to_lowercase().contains("scope") => {
+            "Twoje logowanie nie ma tej zgody. Wyloguj się i zaloguj ponownie, żeby zaakceptować \
+nowe uprawnienia."
+                .to_string()
+        }
         Some(message) => message,
         None => friendly_error(code).to_string(),
     };
@@ -357,8 +452,11 @@ fn friendly_error(code: u16) -> &'static str {
     match code {
         400 => "Spotify nie zrozumiało zapytania.",
         401 => "Sesja wygasła — zaloguj się ponownie.",
-        403 => "Spotify odmówiło. Sterowanie odtwarzaniem wymaga konta Premium.",
-        404 => "Brak aktywnego urządzenia Spotify. Włącz Spotify na telefonie lub komputerze.",
+        403 => {
+            "Spotify odmówiło. Sterowanie odtwarzaniem wymaga konta Premium, a biblioteka — \
+zgody user-library-modify."
+        }
+        404 => "Nie znaleziono. Przy sterowaniu odtwarzaniem: włącz Spotify na telefonie lub komputerze.",
         429 => "Za dużo zapytań do Spotify — spróbuj za chwilę.",
         _ => "Spotify zwróciło błąd.",
     }
