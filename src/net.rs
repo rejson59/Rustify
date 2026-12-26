@@ -32,6 +32,7 @@ pub enum Event {
     SavedAlbums(Vec<Album>),
     FollowedArtists(Vec<Artist>),
     Shows(Vec<Show>),
+    NewReleases(Vec<Album>),
     Show(Box<Show>),
     PlaylistCreated(Box<Playlist>),
     Queue(Vec<Track>),

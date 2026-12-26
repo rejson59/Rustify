@@ -413,6 +413,7 @@ pub struct Search {
 #[derive(Default)]
 pub struct Home {
     pub recent: Vec<Track>,
+    pub new_releases: Vec<Album>,
     pub loaded: bool,
 }
 

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use eframe::egui::{self, CornerRadius, Margin, RichText};
 
-use crate::spotify::models::{Album, Artist, SearchResults, Track};
+use crate::spotify::models::{Album, Artist, SearchResults, Show, Track};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, TrackAction, TrackTable};
 
@@ -14,6 +14,7 @@ pub enum Filter {
     Tracks,
     Albums,
     Artists,
+    Podcasts,
 }
 
 pub struct SearchState<'a> {
@@ -35,6 +36,7 @@ pub enum SearchAction {
     AddToQueue(Box<Track>),
     OpenAlbum(String),
     OpenArtist(String),
+    OpenShow(String),
 }
 
 const BROWSE: &[&str] = &[
@@ -108,6 +110,7 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
             (Filter::Tracks, "Utwory"),
             (Filter::Albums, "Albumy"),
             (Filter::Artists, "Artyści"),
+            (Filter::Podcasts, "Podcasty i programy"),
         ] {
             if widgets::pill(ui, label, *state.filter == filter).clicked() {
                 *state.filter = filter;
@@ -126,7 +129,11 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         return action;
     };
 
-    if results.tracks.is_none() && results.albums.is_none() && results.artists.is_none() {
+    if results.tracks.is_none()
+        && results.albums.is_none()
+        && results.artists.is_none()
+        && results.shows.is_none()
+    {
         widgets::loading_rows(ui, 6);
         return action;
     }
@@ -143,6 +150,11 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         .unwrap_or_default();
     let artists: Vec<Artist> = results
         .artists
+        .as_ref()
+        .map(|page| page.items.clone())
+        .unwrap_or_default();
+    let shows: Vec<Show> = results
+        .shows
         .as_ref()
         .map(|page| page.items.clone())
         .unwrap_or_default();
@@ -299,7 +311,31 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         });
     }
 
-    if tracks.is_empty() && albums.is_empty() && artists.is_empty() {
+    if matches!(state.filter, Filter::All | Filter::Podcasts) && !shows.is_empty() {
+        widgets::section_header(ui, "Podcasty i programy", None);
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+            for show in shows.iter().take(12) {
+                let card = widgets::card(
+                    ui,
+                    &show.name,
+                    show.publisher.as_deref().unwrap_or("Podcast"),
+                    show.art().as_deref(),
+                    &show.name,
+                    168.0,
+                );
+                if let Some(id) = &show.id {
+                    if card.clicked || card.play {
+                        action = Some(SearchAction::OpenShow(id.clone()));
+                    }
+                }
+            }
+        });
+        ui.add_space(20.0);
+    }
+
+    if tracks.is_empty() && albums.is_empty() && artists.is_empty() && shows.is_empty() {
         widgets::empty_state(
             ui,
             Icon::Search,

@@ -533,6 +533,23 @@ pub fn search(query: &str) -> SearchResults {
         (tracks, albums, artists)
     };
 
+    let shows: Vec<Show> = shows()
+        .into_iter()
+        .filter(|show| {
+            matches(&show.name)
+                || show
+                    .publisher
+                    .as_deref()
+                    .map(matches)
+                    .unwrap_or(false)
+                || show
+                    .description
+                    .as_deref()
+                    .map(matches)
+                    .unwrap_or(false)
+        })
+        .collect();
+
     SearchResults {
         tracks: Some(Page {
             total: Some(tracks.len() as u32),
@@ -547,6 +564,11 @@ pub fn search(query: &str) -> SearchResults {
         artists: Some(Page {
             total: Some(artists.len() as u32),
             items: artists,
+            next: None,
+        }),
+        shows: Some(Page {
+            total: Some(shows.len() as u32),
+            items: shows,
             next: None,
         }),
     }

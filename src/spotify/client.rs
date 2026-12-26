@@ -227,9 +227,14 @@ impl Spotify {
 
     pub fn search(&self, query: &str) -> ApiResult<SearchResults> {
         self.get(&format!(
-            "/search?q={}&type=track,album,artist&limit=24",
+            "/search?q={}&type=track,album,artist,show&limit=24",
             auth::encode(query)
         ))
+    }
+
+    pub fn new_releases(&self) -> ApiResult<Vec<Album>> {
+        let releases: NewReleases = self.get("/browse/new-releases?limit=20")?;
+        Ok(releases.albums.items)
     }
 
     // ---------------------------------------------------- albums & artists

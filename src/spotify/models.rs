@@ -511,6 +511,14 @@ pub struct SearchResults {
     pub albums: Option<Page<Album>>,
     #[serde(default)]
     pub artists: Option<Page<Artist>>,
+    #[serde(default)]
+    pub shows: Option<Page<Show>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct NewReleases {
+    #[serde(default)]
+    pub albums: Page<Album>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -193,6 +193,12 @@ impl Rustify {
         });
 
         let job = spotify.clone();
+        self.net.spawn(move |_| match job.new_releases() {
+            Ok(albums) => Some(Event::NewReleases(albums)),
+            Err(_) => None,
+        });
+
+        let job = spotify.clone();
         self.net.spawn(move |_| match job.shows() {
             Ok(shows) => Some(Event::Shows(shows)),
             Err(_) => None,
@@ -253,6 +259,7 @@ impl Rustify {
             }
         }
         self.home.recent = demo::recently_played();
+        self.home.new_releases = demo::saved_albums();
         self.home.loaded = true;
         self.devices = demo::devices();
         self.player.apply(Some(demo::now_playing()));
@@ -454,6 +461,7 @@ impl Rustify {
                     self.library.artists = artists;
                     self.library.loading_artists = false;
                 }
+                Event::NewReleases(albums) => self.home.new_releases = albums,
                 Event::Shows(shows) => {
                     self.library.shows = shows;
                     self.library.loading_shows = false;
@@ -1782,6 +1790,7 @@ impl Rustify {
                                 name,
                                 playlists: &self.library.playlists,
                                 recent: &self.home.recent,
+                                new_releases: &self.home.new_releases,
                                 liked_count: self
                                     .library
                                     .liked
@@ -2095,6 +2104,7 @@ impl Rustify {
             Some(home::HomeAction::PlayPlaylist(id)) => self.play_playlist(&id, Some(0)),
             Some(home::HomeAction::PlayLiked) => self.play_liked(),
             Some(home::HomeAction::PlayRecent(track)) => self.play_track(*track),
+            Some(home::HomeAction::OpenAlbum(id)) => self.open_album(id),
             None => {}
         }
 
@@ -2109,6 +2119,7 @@ impl Rustify {
             Some(search::SearchAction::AddToQueue(track)) => self.add_to_queue(&track),
             Some(search::SearchAction::OpenAlbum(id)) => self.open_album(id),
             Some(search::SearchAction::OpenArtist(id)) => self.open_artist(id),
+            Some(search::SearchAction::OpenShow(id)) => self.open_show(id),
             None => {}
         }
 

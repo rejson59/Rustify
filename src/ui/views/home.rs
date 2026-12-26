@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, RichText};
 
-use crate::spotify::models::{Playlist, Track};
+use crate::spotify::models::{Album, Playlist, Track};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon};
 
@@ -10,6 +10,7 @@ pub struct HomeData<'a> {
     pub name: String,
     pub playlists: &'a [Playlist],
     pub recent: &'a [Track],
+    pub new_releases: &'a [Album],
     pub liked_count: usize,
     pub loading: bool,
     pub demo: bool,
@@ -17,6 +18,7 @@ pub struct HomeData<'a> {
 
 pub enum HomeAction {
     OpenPlaylist(String),
+    OpenAlbum(String),
     OpenLiked,
     PlayPlaylist(String),
     PlayLiked,
@@ -137,6 +139,35 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
                                 .size(12.5)
                                 .color(theme::TEXT_FAINT),
                         );
+                    }
+                });
+            });
+    }
+
+    // --- new releases ------------------------------------------------------
+    if !data.new_releases.is_empty() {
+        ui.add_space(26.0);
+        widgets::section_header(ui, "Nowe wydania", None);
+        ui.add_space(8.0);
+        egui::ScrollArea::horizontal()
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    for album in data.new_releases.iter().take(20) {
+                        let card = widgets::card(
+                            ui,
+                            &album.name,
+                            &album.artists_line(),
+                            album.art().as_deref(),
+                            &album.name,
+                            172.0,
+                        );
+                        if let Some(id) = &album.id {
+                            if card.clicked || card.play {
+                                action = Some(HomeAction::OpenAlbum(id.clone()));
+                            }
+                        }
                     }
                 });
             });
