@@ -33,9 +33,14 @@ pub enum LoginAction {
     Demo,
     Cancel,
     Copy(String),
+    OpenUrl(String),
 }
 
-pub fn show(ui: &mut egui::Ui, state: &mut LoginState) -> LoginAction {
+pub fn show(
+    ui: &mut egui::Ui,
+    state: &mut LoginState,
+    auth_url: Option<&str>,
+) -> LoginAction {
     let mut action = LoginAction::None;
 
     egui::ScrollArea::vertical()
@@ -159,6 +164,21 @@ pub fn show(ui: &mut egui::Ui, state: &mut LoginState) -> LoginAction {
                                     .size(13.0)
                                     .color(theme::TEXT_MUTED),
                             );
+                            if let Some(url) = auth_url {
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new("Otwórz stronę logowania")
+                                                .size(12.0)
+                                                .color(theme::GREEN),
+                                        )
+                                        .frame(false),
+                                    )
+                                    .clicked()
+                                {
+                                    action = LoginAction::OpenUrl(url.to_string());
+                                }
+                            }
                             if ui
                                 .add(
                                     egui::Button::new(

@@ -23,8 +23,11 @@ pub fn font(size: f32) -> egui::FontId {
 }
 
 pub fn install(ctx: &egui::Context) {
-    let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
+    ctx.set_theme(egui::ThemePreference::Dark);
+    ctx.all_styles_mut(apply);
+}
 
+fn apply(style: &mut egui::Style) {
     style.spacing.item_spacing = egui::vec2(8.0, 8.0);
     style.spacing.button_padding = egui::vec2(12.0, 7.0);
     style.spacing.interact_size.y = 28.0;
@@ -86,7 +89,6 @@ pub fn install(ctx: &egui::Context) {
         .text_styles
         .insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
 
-    ctx.set_global_style(style);
 }
 
 /// Linear interpolation between two colours (in sRGB space — good enough here).

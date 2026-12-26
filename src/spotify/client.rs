@@ -264,6 +264,16 @@ impl Spotify {
         self.send(Method::PUT, "/me/player/play", Some(body))
     }
 
+    /// Add or remove a track from the user's "Liked songs".
+    pub fn set_saved(&self, track_id: &str, saved: bool) -> ApiResult<()> {
+        let method = if saved { Method::PUT } else { Method::DELETE };
+        self.send(
+            method,
+            &format!("/me/tracks?ids={}", auth::encode(track_id)),
+            None,
+        )
+    }
+
     pub fn add_to_queue(&self, uri: &str) -> ApiResult<()> {
         self.send(
             Method::POST,

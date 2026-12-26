@@ -172,6 +172,11 @@ impl Rustify {
         self.library.loading_playlists = false;
         self.library.loading_liked = false;
         self.library.liked = Some(demo::liked_songs());
+        for playlist in &self.library.playlists {
+            if let Some(detail) = demo::playlist(&playlist.id) {
+                self.library.details.insert(playlist.id.clone(), detail);
+            }
+        }
         self.home.recent = demo::recently_played();
         self.home.loaded = true;
         self.devices = demo::devices();
@@ -599,11 +604,8 @@ impl Rustify {
     // -------------------------------------------------------------------- UI
 
     fn login_screen(&mut self, ui: &mut egui::Ui) {
-        let action = login::show(ui, &mut self.login);
-        if let Some(url) = self.auth_url.clone() {
-            // keep the URL around for the "open manually" button
-            self.auth_url = Some(url);
-        }
+        let auth_url = self.auth_url.clone();
+        let action = login::show(ui, &mut self.login, auth_url.as_deref());
         match action {
             login::LoginAction::None => {}
             login::LoginAction::StartLogin => {
@@ -619,6 +621,12 @@ impl Rustify {
             login::LoginAction::Copy(text) => {
                 ui.ctx().copy_text(text);
                 self.toast("Redirect URI skopiowany do schowka.", false);
+            }
+            login::LoginAction::OpenUrl(url) => {
+                if auth::open_browser(&url).is_err() {
+                    ui.ctx().copy_text(url);
+                    self.toast("Nie mogę otworzyć przeglądarki — link w schowku.", true);
+                }
             }
         }
     }
@@ -754,7 +762,9 @@ impl Rustify {
         let mut open_liked = false;
 
         let liked_selected = matches!(current, View::Liked);
+        let rows_height = (ui.available_height() - 64.0).max(120.0);
         egui::ScrollArea::vertical()
+            .max_height(rows_height)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if widgets::sidebar_row(
@@ -1059,8 +1069,65 @@ impl Rustify {
             );
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let _ = widgets::icon_button(ui, Icon::Heart, 26.0, theme::TEXT_MUTED, "Polub");
+            let saved = self.current_is_saved();
+            let (icon, color, tooltip) = if saved {
+                (Icon::HeartFilled, theme::GREEN, "Usuń z polubionych")
+            } else {
+                (Icon::Heart, theme::TEXT_MUTED, "Polub")
+            };
+            if widgets::icon_button(ui, icon, 26.0, color, tooltip).clicked() {
+                self.toggle_saved_current();
+            }
         });
+    }
+
+    fn current_is_saved(&self) -> bool {
+        let Some(track) = &self.player.track else {
+            return false;
+        };
+        let Some(id) = &track.id else {
+            return false;
+        };
+        self.library
+            .liked
+            .as_ref()
+            .map(|tracks| {
+                tracks
+                    .iter()
+                    .any(|liked| liked.id.as_deref() == Some(id.as_str()))
+            })
+            .unwrap_or(false)
+    }
+
+    fn toggle_saved_current(&mut self) {
+        let Some(track) = self.player.track.clone() else {
+            return;
+        };
+        let Some(id) = track.id.clone() else {
+            return;
+        };
+        let now_saved = !self.current_is_saved();
+
+        if let Some(liked) = self.library.liked.as_mut() {
+            if now_saved {
+                if !liked.iter().any(|item| item.id.as_deref() == Some(id.as_str())) {
+                    liked.insert(0, track.clone());
+                }
+            } else {
+                liked.retain(|item| item.id.as_deref() != Some(id.as_str()));
+            }
+        }
+        self.liked_view = Some(playlist::liked_playlist(
+            self.library.liked.clone().unwrap_or_default(),
+        ));
+
+        if self.demo {
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        self.run_action(move || spotify.set_saved(&id, now_saved));
     }
 
     fn transport(&mut self, ui: &mut egui::Ui) {

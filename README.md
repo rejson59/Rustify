@@ -1,2 +1,164 @@
 # Rustify
-Spotify but in rust to be faster!
+
+**Spotify, ale napisany w Rust.** Natywny klient Spotify na Windows, Linux i macOS — bez Electrona, bez wbudowanej przeglądarki, jeden mały program, który wygląda i działa jak Spotify.
+
+Zainspirowany projektem [RustCord](https://github.com/VRonGitHub/RustCord) (natywny klient Discorda w Rust) — ta sama idea: *weź popularną aplikację i przepisz ją tak, jak powinna była powstać*.
+
+```
+cargo run --release            # zwykły start (pamięta logowanie)
+cargo run --release -- --demo  # tryb demo, bez konta Spotify
+```
+
+<div align="center">
+
+Podgląd layoutu: [docs/ui-preview.html](docs/ui-preview.html) (ta sama siatka, którą rysuje `egui`)
+
+</div>
+
+> ⚠️ Rustify jest nieoficjalny i nie jest powiązany ze Spotify AB. Korzysta z oficjalnego
+> Web API Spotify na Twoim własnym Client ID. Do sterowania odtwarzaniem potrzebne jest konto
+> Premium. Używaj na własne ryzyko.
+
+---
+
+## Co już działa
+
+- **Logowanie przez Spotify** — OAuth2 Authorization Code + PKCE. Bez client secreta, bez serwera
+  pośredniczącego: Rustify odpala przeglądarkę i odbiera kod na własnym loopbacku
+  (`http://127.0.0.1:8888/callback`). Token trafia do pliku tylko dla Ciebie (`0600`).
+- **Twoja biblioteka** — playlisty, „Polubione utwory”, okładki, opisy, liczniki utworów.
+- **Widok playlisty** — duży nagłówek, czasy trwania, lista utworów, podświetlenie aktualnie
+  granej piosenki, klik w wiersz = graj od tego miejsca.
+- **Szukanie** — utwory, albumy i artyści, z filtrami (Wszystko / Utwory / Albumy / Artyści).
+- **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność,
+  shuffle, repeat, wybór urządzenia Spotify (Connect).
+- **Sterowanie każdym urządzeniem** — telefon, głośnik, konsola: Rustify jest pilotem do Twojego
+  konta, a postęp odtwarzania jest wygładzany lokalnie między odpytaniami API.
+- **Tryb demo** — pełny interfejs na wymyślonych danych, bez konta i bez internetu.
+- **Zero zależności od przeglądarki** — egui + `glow` (OpenGL). Build ~13 MB, start < 0,5 s.
+
+Wszystkie ikony (play, next, shuffle, repeat, serce, głośnik…) są rysowane od zera prymitywami
+egui — żadnego fontu z ikonami ani SVG.
+
+## Czego jeszcze nie ma (roadmap)
+
+- [ ] Odtwarzanie **w samym Rustify** (wbudowany `librespot` → Rustify jako urządzenie Connect,
+      bez otwierania oficjalnej aplikacji)
+- [ ] Kolejka i „następne w kolejce”
+- [ ] Albumy i profile artystów jako osobne widoki
+- [ ] Wyszukiwanie na żywo (obecnie: po Enter)
+- [ ] Ulubione utwory jednym kliknięciem z paska odtwarzania
+- [ ] Pamiętanie rozmiaru okna i ostatniego widoku
+- [ ] Wersje w Releases (instalator Windows, AppImage, `.tar.gz`)
+
+## Szybki start
+
+### 1. Zainstaluj Rusta
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Linux / macOS
+```
+
+Windows: [rustup.rs](https://rustup.rs). Potrzebny Rust 1.85+.
+
+Linux dodatkowo (dla okna i OpenGL):
+
+```bash
+sudo apt install libgtk-3-dev libxkbcommon-dev libx11-dev libgl1-mesa-dev libwayland-dev
+```
+
+### 2. Utwórz własną aplikację Spotify
+
+1. Wejdź na [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) i utwórz
+   aplikację (dowolna nazwa, np. `Rustify`).
+2. W **Edit settings → Redirect URIs** dodaj dokładnie:
+   `http://127.0.0.1:8888/callback`
+3. Skopiuj **Client ID** (Client Secret nie jest potrzebny).
+
+### 3. Uruchom
+
+```bash
+git clone https://github.com/rejson59/Rustify
+cd Rustify
+cargo run --release
+```
+
+Wklej Client ID w ekranie powitalnym, kliknij **Zaloguj się przez Spotify**, zaakceptuj dostęp w
+przeglądarce. Od następnego uruchomienia Rustify wita Cię już Twoją biblioteką.
+
+Chcesz tylko zobaczyć, jak to wygląda?
+
+```bash
+cargo run --release -- --demo
+```
+
+### Konfiguracja
+
+| Co | Gdzie |
+| --- | --- |
+| Ustawienia w aplikacji | awatar / „⋯” → **Ustawienia** |
+| Plik konfiguracyjny | Linux `~/.config/rustify/config.json` · macOS `~/Library/Application Support/Rustify/` · Windows `%APPDATA%\Rustify\` |
+| Token | `token.json` w tym samym katalogu (uprawnienia `0600`) |
+| Zmienne środowiskowe | `RUSTIFY_CLIENT_ID`, `RUSTIFY_PORT` |
+| Inny port | Ustawienia → Port **oraz** ten sam port w Redirect URI w dashboardzie |
+
+## Architektura
+
+```
+src/
+├── main.rs              # start eframe/egui, flaga --demo
+├── app.rs               # layout (sidebar / top bar / treść / pasek odtwarzania), akcje
+├── net.rs               # „runtime”: wątki w tle + kanał eventów do UI
+├── state.rs             # nawigacja, model playera, cache widoków
+├── config.rs            # config.json + token.json
+├── demo.rs              # wymyślone dane do trybu demo
+├── spotify/
+│   ├── auth.rs          # PKCE, serwer loopback, wymiana/odświeżanie tokenu
+│   ├── client.rs        # blocking klient Web API (endpointy, błędy po polsku)
+│   └── models.rs        # modele JSON
+└── ui/
+    ├── theme.rs         # paleta i styl egui
+    ├── widgets.rs       # rysowane ikony, okładki, karty, lista utworów, paski
+    └── views/           # login, home, search, playlist, library
+```
+
+Zasady, których się trzymam:
+
+1. **UI nigdy nie blokuje się na sieci.** Każde żądanie leci na wątek w tle (`net.rs`) i wraca jako
+   `Event` do pętli UI.
+2. **Jedno miejsce prawdy dla odtwarzania** (`state::Player`) — pozycja jest interpolowana lokalnie,
+   a `/me/player` tylko koryguje (co 4 s).
+3. **Widoki są czystymi funkcjami** — dostają dane, zwracają akcję (`enum`), więc nie ma walki z
+   borrow checkerem w środku rysowania.
+4. **Zero ikon-fontów** — ikony to trójkąty, łuki i prostokąty w `ui/widgets.rs`.
+
+## Rozwój
+
+```bash
+cargo fmt
+cargo clippy --all-targets
+cargo run -- --demo
+```
+
+CI (GitHub Actions) sprawdza `cargo check` na Ubuntu, Windows i macOS oraz `cargo fmt --check`.
+
+## FAQ
+
+**Czy to działa bez konta Premium?** Interfejs, biblioteka i szukanie — tak. Sterowanie
+odtwarzaniem przez Web API wymaga Premium (ograniczenie Spotify, nie Rustify).
+
+**Czy Rustify odtwarza muzykę sam?** Nie — na razie steruje urządzeniami Spotify na Twoim koncie.
+Wbudowany odtwarzacz (`librespot`) jest pierwszym punktem roadmapy.
+
+**Gdzie jest Client Secret?** Nigdzie. To publiczny klient PKCE, secret nie jest potrzebny i nie
+powinien być wkładany do aplikacji desktopowej.
+
+**Czy moje dane gdzieś idą?** Nie. Rustify rozmawia wyłącznie z `api.spotify.com` i
+`accounts.spotify.com`. Token zostaje na Twoim dysku.
+
+**Dlaczego `glow` (OpenGL), a nie `wgpu`?** Mniejszy build i szybszy start — a do 2D wystarcza.
+
+## Licencja
+
+MIT — patrz [LICENSE](LICENSE). „Spotify” jest znakiem towarowym Spotify AB; projekt nie jest z
+nią powiązany ani przez nią wspierany.
