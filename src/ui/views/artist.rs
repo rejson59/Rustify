@@ -61,12 +61,25 @@ pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
             action = Some(ArtistAction::PlayTop);
         }
         ui.add_space(6.0);
-        if widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Obserwuj").clicked() {
-            action = Some(ArtistAction::PlayTop);
+        let follow = widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Obserwuj");
+        let more = widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej");
+
+        let uri = data.artist.play_uri();
+        if follow.clicked() {
+            ui.ctx().copy_text(uri.clone());
         }
-        if widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej").clicked() {
-            action = Some(ArtistAction::PlayTop);
-        }
+
+        let _ = egui::Popup::menu(&more).show(|ui| {
+            if ui.button("Odtwarzaj popularne").clicked() {
+                action = Some(ArtistAction::PlayTop);
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Kopiuj link do artysty").clicked() {
+                ui.ctx().copy_text(uri);
+                ui.close();
+            }
+        });
     });
 
     // ------------------------------------------------------- popular tracks

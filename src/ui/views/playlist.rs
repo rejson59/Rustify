@@ -70,31 +70,42 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
         if widgets::icon_button(ui, Icon::Shuffle, 40.0, theme::TEXT_MUTED, "Losowo").clicked() {
             action = Some(PlaylistAction::PlayRandom);
         }
-        if widgets::icon_button(
+        let library = widgets::icon_button(
             ui,
             Icon::Plus,
             34.0,
             theme::TEXT_MUTED,
             "Dodaj do biblioteki",
-        )
-        .clicked()
-        {
-            action = Some(PlaylistAction::PlayAll);
-        }
-        if widgets::icon_button(
+        );
+        let external = widgets::icon_button(
             ui,
             Icon::External,
             34.0,
             theme::TEXT_MUTED,
             "Otwórz w Spotify",
-        )
-        .clicked()
-        {
-            action = Some(PlaylistAction::PlayAll);
+        );
+        let more = widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej");
+
+        let uri = data.playlist.uri();
+        if library.clicked() || external.clicked() {
+            ui.ctx().copy_text(uri.clone());
         }
-        if widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej").clicked() {
-            action = Some(PlaylistAction::PlayAll);
-        }
+
+        let _ = egui::Popup::menu(&more).show(|ui| {
+            if ui.button("Odtwarzaj").clicked() {
+                action = Some(PlaylistAction::PlayAll);
+                ui.close();
+            }
+            if ui.button("Losowo").clicked() {
+                action = Some(PlaylistAction::PlayRandom);
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Kopiuj link do playlisty").clicked() {
+                ui.ctx().copy_text(uri);
+                ui.close();
+            }
+        });
     });
 
     ui.add_space(10.0);

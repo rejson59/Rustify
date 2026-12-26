@@ -150,11 +150,8 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
             let (card_rect, response) =
                 ui.allocate_exact_size(egui::vec2(320.0, 132.0), egui::Sense::click());
             if response.hovered() {
-                ui.painter().rect_filled(
-                    card_rect,
-                    CornerRadius::same(8),
-                    theme::SURFACE_2,
-                );
+                ui.painter()
+                    .rect_filled(card_rect, CornerRadius::same(8), theme::SURFACE_2);
             }
 
             let art_rect = egui::Rect::from_min_size(
@@ -190,8 +187,7 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
             );
 
             let fab_center = egui::Pos2::new(card_rect.right() - 34.0, card_rect.bottom() - 34.0);
-            ui.painter()
-                .circle_filled(fab_center, 22.0, theme::GREEN);
+            ui.painter().circle_filled(fab_center, 22.0, theme::GREEN);
             widgets::paint_icon(
                 ui.painter(),
                 egui::Rect::from_center_size(fab_center, egui::Vec2::splat(16.0)),

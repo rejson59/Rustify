@@ -61,20 +61,43 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
             action = Some(AlbumAction::PlayAll);
         }
         ui.add_space(6.0);
-        if widgets::icon_button(
+        let library = widgets::icon_button(
             ui,
             Icon::Plus,
             34.0,
             theme::TEXT_MUTED,
             "Dodaj do biblioteki",
-        )
-        .clicked()
-        {
-            action = Some(AlbumAction::PlayAll);
+        );
+        let more = widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej");
+
+        let uri = data.album.play_uri();
+        if library.clicked() {
+            ui.ctx().copy_text(uri.clone());
         }
-        if widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej").clicked() {
-            action = Some(AlbumAction::PlayAll);
-        }
+
+        let artist_id = data
+            .album
+            .artists
+            .first()
+            .and_then(|artist| artist.id.clone());
+
+        let _ = egui::Popup::menu(&more).show(|ui| {
+            if ui.button("Odtwarzaj").clicked() {
+                action = Some(AlbumAction::PlayAll);
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Kopiuj link do albumu").clicked() {
+                ui.ctx().copy_text(uri);
+                ui.close();
+            }
+            if ui.button("Przejdź do artysty").clicked() {
+                if let Some(id) = artist_id {
+                    action = Some(AlbumAction::OpenArtist(id));
+                }
+                ui.close();
+            }
+        });
     });
 
     ui.add_space(10.0);

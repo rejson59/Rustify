@@ -56,11 +56,7 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
             ));
         }
         for playlist in data.playlists.iter().take(5) {
-            entries.push((
-                playlist.name.clone(),
-                playlist.art(),
-                playlist.id.clone(),
-            ));
+            entries.push((playlist.name.clone(), playlist.art(), playlist.id.clone()));
         }
 
         let columns = if ui.available_width() > 720.0 { 2 } else { 1 };
