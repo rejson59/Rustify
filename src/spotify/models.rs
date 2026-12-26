@@ -281,7 +281,12 @@ pub fn format_added(value: &str) -> String {
 }
 
 /// Spotify's cursor/offset paging wrapper.
+///
+/// The explicit `bound` matters: serde's derive adds a `T: Default` bound on
+/// its own (because of the `#[serde(default)]` field attributes), which then
+/// leaks into `DeserializeOwned` and breaks generic callers.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 pub struct Page<T> {
     #[serde(default)]
     pub items: Vec<T>,

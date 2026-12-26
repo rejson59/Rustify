@@ -410,6 +410,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scopes_cover_every_write_the_client_makes() {
+        // like / unlike tracks, "save album" style writes
+        assert!(SCOPES.contains("user-library-modify"));
+        assert!(SCOPES.contains("user-library-read"));
+        // /me/following (the "Artyści" tab of the library)
+        assert!(SCOPES.contains("user-follow-read"));
+        // the whole player bar
+        assert!(SCOPES.contains("user-modify-playback-state"));
+        assert!(SCOPES.contains("user-read-playback-state"));
+    }
+
+    #[test]
     fn percent_encoding_round_trips() {
         let value = "http://127.0.0.1:8888/callback?x=zażółć gęślą jaźń";
         let encoded = encode(value);

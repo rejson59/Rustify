@@ -114,22 +114,39 @@ impl Spotify {
 
     /// Walk every offset page of a collection endpoint (Spotify limits each
     /// page to 50 items, so "my library" is never a single request).
+    ///
+    /// Paging metadata is read from raw JSON so this stays generic — asking for
+    /// `Page<T>` in a generic function drags serde's `T: Default` bound in.
     fn get_paged<T: DeserializeOwned>(&self, path: &str) -> ApiResult<Vec<T>> {
         let mut items: Vec<T> = Vec::new();
         let mut offset = 0_usize;
+
         loop {
             let separator = if path.contains('?') { '&' } else { '?' };
-            let page: Page<T> = self.get(&format!(
+            let value: Value = self.get(&format!(
                 "{path}{separator}limit={PAGE_LIMIT}&offset={offset}"
             ))?;
-            let received = page.items.len();
-            let more = page.next.is_some();
-            items.extend(page.items);
+
+            let batch: Vec<T> = match value.get("items") {
+                Some(serde_json::Value::Array(_)) => {
+                    serde_json::from_value(value.get("items").cloned().unwrap_or_default())?
+                }
+                _ => Vec::new(),
+            };
+
+            let received = batch.len();
+            let more = value
+                .get("next")
+                .map(|next| !next.is_null())
+                .unwrap_or(false);
+
+            items.extend(batch);
             if !more || received == 0 || items.len() >= MAX_ITEMS {
                 break;
             }
             offset += received;
         }
+
         Ok(items)
     }
 
@@ -478,4 +495,23 @@ fn write_token(path: &Path, token: &StoredToken) -> ApiResult<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_is_read_from_the_following_next_url() {
+        let url = "https://api.spotify.com/v1/me/following?type=artist&after=0JPOJ3ll1nUM6ZSlGMhB6n&limit=50";
+        assert_eq!(cursor_after(url).as_deref(), Some("0JPOJ3ll1nUM6ZSlGMhB6n"));
+        assert_eq!(cursor_after("https://api.spotify.com/v1/me/following?type=artist"), None);
+        assert_eq!(cursor_after("https://api.spotify.com/v1/me/following?after=&limit=50"), None);
+    }
+
+    #[test]
+    fn a_library_page_never_asks_for_more_than_spotify_allows() {
+        // Spotify rejects limit > 50 on /me/tracks, so the pager must stay at 50.
+        assert!(PAGE_LIMIT <= 50);
+    }
 }
