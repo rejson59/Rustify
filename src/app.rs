@@ -1169,7 +1169,8 @@ impl Rustify {
     fn rescan_local(&mut self) {
         self.library.local_scanning = true;
         let folders = self.config.local_folders.clone();
-        self.net.spawn(move |_| Some(Event::LocalTracks(crate::local::scan(&folders))));
+        self.net
+            .spawn(move |_| Some(Event::LocalTracks(crate::local::scan(&folders))));
     }
 
     /// True while the track in the player is a file from the user's disk.
@@ -1207,7 +1208,8 @@ impl Rustify {
                     }
                 }
             }
-            if let (Some(audio), Some(path)) = (self.files_audio.as_ref(), crate::local::path_of(track))
+            if let (Some(audio), Some(path)) =
+                (self.files_audio.as_ref(), crate::local::path_of(track))
             {
                 audio.set_volume(self.player.volume);
                 audio.load(path, 0.0);
@@ -1238,7 +1240,8 @@ impl Rustify {
                 self.player.duration_ms = (status.duration * 1000.0).round() as u64;
             }
             if self.player.scrubbing.is_none() {
-                self.player.set_position((status.position * 1000.0).round() as u64);
+                self.player
+                    .set_position((status.position * 1000.0).round() as u64);
             }
             if status.loaded.is_some() {
                 self.player.is_playing = status.playing;
@@ -1467,11 +1470,7 @@ impl Rustify {
     }
 
     fn play_track(&mut self, track: Track) {
-        if track
-            .id
-            .as_deref()
-            .is_some_and(crate::local::is_local_id)
-        {
+        if track.id.as_deref().is_some_and(crate::local::is_local_id) {
             self.demo_index = self
                 .demo_queue
                 .iter()

@@ -166,7 +166,8 @@ fn run(rx: Receiver<Command>, status: Arc<Mutex<Status>>) {
 }
 
 fn open_sink(stream: &OutputStream, path: &PathBuf, volume: f32) -> Result<(Sink, f64), String> {
-    let file = std::fs::File::open(path).map_err(|error| format!("Nie mogę otworzyć pliku: {error}"))?;
+    let file =
+        std::fs::File::open(path).map_err(|error| format!("Nie mogę otworzyć pliku: {error}"))?;
     let decoder = Decoder::new(BufReader::new(file))
         .map_err(|error| format!("Nieobsługiwany format: {error}"))?;
     let duration = decoder

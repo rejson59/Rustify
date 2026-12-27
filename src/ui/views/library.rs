@@ -196,7 +196,11 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
 }
 
 /// "Utwory lokalne": a plain list, because files have no grid-worthy artwork.
-fn local_list(ui: &mut egui::Ui, mut action: Option<LibraryAction>, data: LibraryData<'_>) -> Option<LibraryAction> {
+fn local_list(
+    ui: &mut egui::Ui,
+    mut action: Option<LibraryAction>,
+    data: LibraryData<'_>,
+) -> Option<LibraryAction> {
     if data.local_scanning {
         ui.horizontal(|ui| {
             ui.spinner();

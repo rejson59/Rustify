@@ -62,7 +62,12 @@ pub fn scan(folders: &[String]) -> Vec<Track> {
         .iter()
         .filter_map(|path| track_from_path(path))
         .collect();
-    tracks.sort_by_key(|track| (track.artists_line().to_lowercase(), track.name.to_lowercase()));
+    tracks.sort_by_key(|track| {
+        (
+            track.artists_line().to_lowercase(),
+            track.name.to_lowercase(),
+        )
+    });
     tracks
 }
 
@@ -132,11 +137,19 @@ pub fn track_from_path(path: &Path) -> Option<Track> {
             })
             .unwrap_or_default(),
         album: Some(Album {
-            name: album.or(folder_album).unwrap_or_else(|| "Utwory lokalne".to_string()),
+            name: album
+                .or(folder_album)
+                .unwrap_or_else(|| "Utwory lokalne".to_string()),
             images: tags
                 .as_ref()
                 .and_then(|tags| tags.cover.clone())
-                .map(|url| vec![Image { url, width: None, height: None }])
+                .map(|url| {
+                    vec![Image {
+                        url,
+                        width: None,
+                        height: None,
+                    }]
+                })
                 .unwrap_or_default(),
             ..Album::default()
         }),
@@ -288,10 +301,7 @@ fn decode_utf16(bytes: &[u8], with_bom: bool) -> String {
         }
     }
     if big_endian {
-        units = units
-            .into_iter()
-            .map(|unit| unit.swap_bytes())
-            .collect();
+        units = units.into_iter().map(|unit| unit.swap_bytes()).collect();
     }
     String::from_utf16_lossy(&units)
 }
@@ -377,7 +387,10 @@ mod tests {
             split_name("Daft Punk - Get Lucky"),
             (Some("Daft Punk".to_string()), "Get Lucky".to_string())
         );
-        assert_eq!(split_name("Bez myślnika"), (None, "Bez myślnika".to_string()));
+        assert_eq!(
+            split_name("Bez myślnika"),
+            (None, "Bez myślnika".to_string())
+        );
     }
 
     #[test]
@@ -395,6 +408,9 @@ mod tests {
         assert_eq!(track.artists_line(), "Kult");
         assert!(track.album.is_some());
         assert!(is_local_id(track.id.as_deref().unwrap()));
-        assert_eq!(path_of(&track).unwrap(), PathBuf::from("/muzyka/Kult - Polska.mp3"));
+        assert_eq!(
+            path_of(&track).unwrap(),
+            PathBuf::from("/muzyka/Kult - Polska.mp3")
+        );
     }
 }
