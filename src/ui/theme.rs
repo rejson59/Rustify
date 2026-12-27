@@ -16,6 +16,8 @@ pub const GREEN: Color32 = Color32::from_rgb(0x1d, 0xb9, 0x54);
 pub const GREEN_BRIGHT: Color32 = Color32::from_rgb(0x1f, 0xd7, 0x64);
 pub const GREEN_DIM: Color32 = Color32::from_rgb(0x14, 0x6c, 0x33);
 pub const DANGER: Color32 = Color32::from_rgb(0xe9, 0x4f, 0x4f);
+/// Offline / "cached data" hints.
+pub const WARN: Color32 = Color32::from_rgb(0xe8, 0xb4, 0x3a);
 
 /// Font at a given size, proportional family.
 pub fn font(size: f32) -> egui::FontId {

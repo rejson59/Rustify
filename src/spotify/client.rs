@@ -42,6 +42,8 @@ pub struct Spotify {
     client_id: String,
     token: Mutex<StoredToken>,
     token_path: PathBuf,
+    /// "Tryb offline": serve only the cached answers, send nothing.
+    offline: std::sync::atomic::AtomicBool,
 }
 
 impl Spotify {
@@ -51,7 +53,17 @@ impl Spotify {
             client_id,
             token: Mutex::new(token),
             token_path,
+            offline: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+
+    pub fn set_offline(&self, offline: bool) {
+        self.offline
+            .store(offline, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn offline(&self) -> bool {
+        self.offline.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn token(&self) -> StoredToken {
@@ -112,9 +124,38 @@ impl Spotify {
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> ApiResult<T> {
+        let url = Self::url(path);
+        let key = crate::cache::key(&url);
+
+        if self.offline() {
+            return crate::cache::load(&key)
+                .ok_or_else(|| {
+                    ApiError::new(
+                        "Tryb offline: tego ekranu nie mamy jeszcze w pamięci podręcznej.",
+                    )
+                })
+                .and_then(|body| Ok(serde_json::from_str(&body)?));
+        }
+
         let token = self.access_token()?;
-        let response = self.http.get(Self::url(path)).bearer_auth(&token).send()?;
-        decode(response)
+        let response = match self.http.get(url).bearer_auth(&token).send() {
+            Ok(response) => response,
+            Err(error) => {
+                // No network: replay the last copy instead of an empty screen.
+                return match crate::cache::load(&key) {
+                    Some(body) => Ok(serde_json::from_str(&body)?),
+                    None => Err(error.into()),
+                };
+            }
+        };
+
+        if response.status().is_success() {
+            let body = response.text()?;
+            crate::cache::store(&key, &body);
+            Ok(serde_json::from_str(&body)?)
+        } else {
+            decode(response)
+        }
     }
 
     /// Walk every offset page of a collection endpoint (Spotify limits each
@@ -156,6 +197,11 @@ impl Spotify {
     }
 
     fn send(&self, method: Method, path: &str, body: Option<Value>) -> ApiResult<()> {
+        if self.offline() {
+            return Err(ApiError::new(
+                "Tryb offline — zmiany w Spotify są wyłączone.",
+            ));
+        }
         let token = self.access_token()?;
         let mut request = self
             .http

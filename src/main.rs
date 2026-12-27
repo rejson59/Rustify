@@ -7,6 +7,7 @@
 
 mod app;
 mod audio;
+mod cache;
 mod config;
 mod demo;
 mod local;

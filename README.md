@@ -121,7 +121,12 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
       podświetlają się w rytm utworu i przewijają, a klik w linię przeskakuje do jej momentu.
       LRCLIB nie ma tekstu → czytelny komunikat, a nie pusty panel
 - [ ] Canvas (krótkie wideo w tle okładki)
-- [ ] Tryb offline (pobieranie utworów na dysk)
+- [x] **Tryb offline (dane)** — każda odpowiedź GET ląduje w `~/.config/rustify/cache/api`
+      (ostatnia wersja na ekran), a gdy sieć zniknie albo włączysz „Pracuj offline” w Ustawieniach,
+      Rustify pokazuje ostatnio pobraną bibliotekę, playlisty i Home zamiast pustych ekranów.
+      Zmiany w Spotify są wtedy zablokowane, a w pasku u góry świeci się plakietka „Tryb offline”
+      (klik = powrót online). To nie to samo co pobieranie plików — to osobny punkt poniżej
+- [ ] Pobieranie utworów na dysk (DRM — poza publicznym API)
 - [x] Animacje: płynne hover na wierszach, kafelkach i przyciskach, rosnący FAB, wysuwany
       prawy panel (egui animuje wartości, więc jest płynnie)
 - [x] Pamiętanie rozmiaru okna i ostatniego widoku

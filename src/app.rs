@@ -244,6 +244,7 @@ impl Rustify {
     fn connect(&mut self, client_id: String, token: crate::spotify::auth::StoredToken) {
         match Spotify::new(client_id, token, config::token_path()) {
             Ok(spotify) => {
+                spotify.set_offline(self.config.offline);
                 self.spotify = Some(Arc::new(spotify));
                 self.profile = None;
                 self.start_local_audio();
@@ -1166,6 +1167,21 @@ impl Rustify {
     }
 
     /// Scan the configured folders for "Utwory lokalne" in the background.
+    /// Switch "tryb offline" on/off; the client stops (or resumes) talking to Spotify.
+    fn toggle_offline(&mut self, offline: bool) {
+        self.config.offline = offline;
+        self.config.save();
+        if let Some(spotify) = self.spotify.as_ref() {
+            spotify.set_offline(offline);
+        }
+        if offline {
+            self.toast("Tryb offline — pokazuję ostatnio pobrane dane.", false);
+        } else {
+            self.toast("Jesteś z powrotem online.", false);
+            self.refresh_all();
+        }
+    }
+
     fn rescan_local(&mut self) {
         self.library.local_scanning = true;
         let folders = self.config.local_folders.clone();
@@ -1922,6 +1938,31 @@ impl Rustify {
             }
 
             ui.add_space(8.0);
+
+            if self.config.offline {
+                let badge = egui::Frame::new()
+                    .fill(theme::SURFACE_2)
+                    .corner_radius(CornerRadius::same(99))
+                    .inner_margin(Margin::symmetric(10, 4))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new("Tryb offline")
+                                .size(11.5)
+                                .strong()
+                                .color(theme::WARN),
+                        );
+                    })
+                    .response;
+                if badge
+                    .interact(egui::Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Kliknij, aby wrócić do trybu online")
+                    .clicked()
+                {
+                    self.toggle_offline(false);
+                }
+                ui.add_space(6.0);
+            }
 
             // --- global search box (like Spotify's) ------------------------
             if self.profile.is_some() {
@@ -3507,6 +3548,8 @@ impl Rustify {
         let mut retry_audio = false;
         let mut quality_changed = false;
         let mut rescan = false;
+        let mut offline_changed: Option<bool> = None;
+        let mut clear_cache = false;
 
         egui::Window::new("Ustawienia")
             .open(&mut open)
@@ -3582,6 +3625,55 @@ impl Rustify {
                         .color(theme::TEXT_FAINT),
                 );
                 ui.add(egui::TextEdit::singleline(&mut self.settings_port).desired_width(90.0));
+
+                ui.add_space(14.0);
+                ui.label(
+                    RichText::new("Tryb offline")
+                        .size(15.0)
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.label(
+                    RichText::new(
+                        "Bez sieci Rustify pokazuje ostatnio pobrane dane z pamięci podręcznej \
+                         (jak Spotify bez internetu). W tym trybie nic nie wysyłamy do Spotify.",
+                    )
+                    .size(11.5)
+                    .color(theme::TEXT_MUTED),
+                );
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let mut offline = self.config.offline;
+                    if ui
+                        .checkbox(&mut offline, RichText::new("Pracuj offline").size(12.0))
+                        .changed()
+                    {
+                        offline_changed = Some(offline);
+                    }
+                    if let Some((entries, bytes)) = crate::cache::size() {
+                        ui.label(
+                            RichText::new(format!(
+                                "• pamięć podręczna: {entries} odpowiedzi, {:.1} MB",
+                                bytes as f64 / (1024.0 * 1024.0)
+                            ))
+                            .size(10.5)
+                            .color(theme::TEXT_FAINT),
+                        );
+                    }
+                });
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Wyczyść pamięć podręczną")
+                                .size(11.0)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .frame(false),
+                    )
+                    .clicked()
+                {
+                    clear_cache = true;
+                }
 
                 ui.add_space(14.0);
                 ui.label(
@@ -3797,6 +3889,13 @@ impl Rustify {
         }
         if rescan {
             self.rescan_local();
+        }
+        if let Some(offline) = offline_changed {
+            self.toggle_offline(offline);
+        }
+        if clear_cache {
+            crate::cache::clear();
+            self.toast("Pamięć podręczna wyczyszczona.", false);
         }
     }
 

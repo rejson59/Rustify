@@ -48,6 +48,9 @@ pub struct Config {
     /// Folders scanned for "Utwory lokalne" (Spotify's local files).
     #[serde(default)]
     pub local_folders: Vec<String>,
+    /// "Tryb offline": show the cached answers, do not touch the network.
+    #[serde(default)]
+    pub offline: bool,
 }
 
 fn default_bitrate() -> u16 {
@@ -81,6 +84,7 @@ impl Default for Config {
             last_view: None,
             recent_searches: Vec::new(),
             local_folders: Vec::new(),
+            offline: false,
         }
     }
 }
