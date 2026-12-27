@@ -121,8 +121,7 @@ pub fn show(ui: &mut egui::Ui, data: ShowData<'_>) -> Option<ShowAction> {
                 action = Some(ShowAction::PlayAt(index));
                 ui.close();
             }
-            if episode.progress().unwrap_or(0.0) > 0.0
-                && ui.button("Odtwórz od początku").clicked()
+            if episode.progress().unwrap_or(0.0) > 0.0 && ui.button("Odtwórz od początku").clicked()
             {
                 action = Some(ShowAction::Restart(index));
                 ui.close();
