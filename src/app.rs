@@ -95,6 +95,11 @@ pub struct Rustify {
     show_full_player: bool,
     /// "Tekst utworu" panel — LRCLIB lyrics for the current track.
     lyrics: crate::state::LyricsState,
+    /// Local file playback (own engine, separate from librespot).
+    #[cfg(feature = "local-playback")]
+    local_audio: Option<crate::local_audio::LocalAudio>,
+    /// "Dodaj folder" text in the settings.
+    local_folder_input: String,
     /// Live search: query we last asked for, and when the user stopped typing.
     search_last_typed: Option<Instant>,
     search_pending: String,
@@ -154,6 +159,9 @@ impl Rustify {
             show_shortcuts: false,
             show_full_player: false,
             lyrics: crate::state::LyricsState::default(),
+            #[cfg(feature = "local-playback")]
+            local_audio: None,
+            local_folder_input: String::new(),
             search_last_typed: None,
             search_pending: String::new(),
             settings_client_id: config.client_id().unwrap_or_default(),
@@ -179,6 +187,11 @@ impl Rustify {
                 app.connect(client_id, token);
             }
         }
+
+        if app.config.local_folders.is_empty() {
+            app.config.local_folders = crate::local::default_folders();
+        }
+        app.rescan_local();
 
         // Spotify opens where you left off; so do we.
         if !demo_mode {
@@ -658,6 +671,12 @@ impl Rustify {
                         }
                     }
                 }
+                Event::LocalTracks(tracks) => {
+                    self.library.local_scanning = false;
+                    if !tracks.is_empty() || self.library.local_tracks.is_empty() {
+                        self.library.local_tracks = tracks;
+                    }
+                }
                 Event::TopTracks(tracks) => self.home.top_tracks = tracks,
                 Event::TopArtists(artists) => self.home.top_artists = artists,
                 Event::SavedEpisodes(ids) => {
@@ -1053,6 +1072,19 @@ impl Rustify {
     }
 
     fn toggle_play(&mut self) {
+        if self.is_local_track() {
+            let playing = self.player.is_playing;
+            self.player.is_playing = !playing;
+            #[cfg(feature = "local-playback")]
+            if let Some(audio) = self.local_audio.as_ref() {
+                if playing {
+                    audio.pause();
+                } else {
+                    audio.play();
+                }
+            }
+            return;
+        }
         let playing = self.player.is_playing;
         let position = self.player.position_ms();
         self.player.is_playing = !playing;
@@ -1072,6 +1104,10 @@ impl Rustify {
     }
 
     fn next_track(&mut self) {
+        if self.is_local_track() {
+            self.local_step(1);
+            return;
+        }
         if self.demo {
             self.demo_step(1);
             return;
@@ -1084,6 +1120,10 @@ impl Rustify {
     }
 
     fn previous_track(&mut self) {
+        if self.is_local_track() {
+            self.local_step(-1);
+            return;
+        }
         if self.demo {
             self.demo_step(-1);
             return;
@@ -1093,6 +1133,19 @@ impl Rustify {
             return;
         };
         self.run_action(move || spotify.previous());
+    }
+
+    /// Step through the local files we started from (`delta` is +1 or -1).
+    fn local_step(&mut self, delta: isize) {
+        if self.demo_queue.is_empty() {
+            return;
+        }
+        let length = self.demo_queue.len() as isize;
+        let next = (self.demo_index as isize + delta).rem_euclid(length) as usize;
+        self.demo_index = next;
+        if let Some(track) = self.demo_queue.get(next).cloned() {
+            self.play_track(track);
+        }
     }
 
     /// Move through the demo queue (`delta` is +1 or -1) and wrap around.
@@ -1109,6 +1162,87 @@ impl Rustify {
             self.player.track = Some(track);
             self.player.is_playing = true;
             self.player.set_position(0);
+        }
+    }
+
+    /// Scan the configured folders for "Utwory lokalne" in the background.
+    fn rescan_local(&mut self) {
+        self.library.local_scanning = true;
+        let folders = self.config.local_folders.clone();
+        self.net.spawn(move |_| Some(Event::LocalTracks(crate::local::scan(&folders))));
+    }
+
+    /// True while the track in the player is a file from the user's disk.
+    fn is_local_track(&self) -> bool {
+        self.player
+            .track
+            .as_ref()
+            .and_then(|track| track.id.as_deref())
+            .is_some_and(crate::local::is_local_id)
+    }
+
+    /// Give the local engine the file and make it the current track.
+    fn start_local(&mut self, track: &Track) {
+        self.player.duration_ms = track.duration_ms;
+        self.player.track = Some(track.clone());
+        self.player.is_playing = true;
+        self.player.set_position(0);
+
+        // Spotify must not keep playing over the file we are about to start.
+        if !self.demo {
+            if let Some(spotify) = self.spotify.clone() {
+                self.run_action(move || spotify.pause());
+            }
+        }
+
+        #[cfg(feature = "local-playback")]
+        {
+            if self.local_audio.is_none() {
+                match crate::local_audio::LocalAudio::start() {
+                    Some(audio) => self.local_audio = Some(audio),
+                    None => {
+                        self.toast("Brak urządzenia audio dla utworów lokalnych.", true);
+                        self.player.is_playing = false;
+                        return;
+                    }
+                }
+            }
+            if let (Some(audio), Some(path)) = (self.local_audio.as_ref(), crate::local::path_of(track))
+            {
+                audio.set_volume(self.player.volume);
+                audio.load(path, 0.0);
+            }
+        }
+        #[cfg(not(feature = "local-playback"))]
+        {
+            self.toast(
+                "Ta kompilacja nie ma lokalnego odtwarzania (--no-default-features).",
+                true,
+            );
+            self.player.is_playing = false;
+        }
+    }
+
+    /// Follow the local engine: position, duration and play/pause state.
+    fn poll_local(&mut self) {
+        #[cfg(feature = "local-playback")]
+        {
+            if !self.is_local_track() {
+                return;
+            }
+            let Some(audio) = self.local_audio.as_ref() else {
+                return;
+            };
+            let status = audio.status();
+            if status.duration > 0.0 {
+                self.player.duration_ms = (status.duration * 1000.0).round() as u64;
+            }
+            if self.player.scrubbing.is_none() {
+                self.player.set_position((status.position * 1000.0).round() as u64);
+            }
+            if status.loaded.is_some() {
+                self.player.is_playing = status.playing;
+            }
         }
     }
 
@@ -1156,6 +1290,13 @@ impl Rustify {
 
     fn seek_to(&mut self, position_ms: u64) {
         self.player.set_position(position_ms);
+        if self.is_local_track() {
+            #[cfg(feature = "local-playback")]
+            if let Some(audio) = self.local_audio.as_ref() {
+                audio.seek(position_ms as f64 / 1000.0);
+            }
+            return;
+        }
         if self.demo {
             return;
         }
@@ -1192,6 +1333,11 @@ impl Rustify {
     fn set_volume(&mut self, volume: f32) {
         self.player.volume = volume.clamp(0.0, 1.0);
         self.config.volume = self.player.volume;
+
+        #[cfg(feature = "local-playback")]
+        if let Some(audio) = self.local_audio.as_ref() {
+            audio.set_volume(self.player.volume);
+        }
 
         if self.demo || self.last_volume_push.elapsed() < Duration::from_millis(250) {
             return;
@@ -1321,6 +1467,19 @@ impl Rustify {
     }
 
     fn play_track(&mut self, track: Track) {
+        if track
+            .id
+            .as_deref()
+            .is_some_and(crate::local::is_local_id)
+        {
+            self.demo_index = self
+                .demo_queue
+                .iter()
+                .position(|item| item.id == track.id)
+                .unwrap_or(0);
+            self.start_local(&track);
+            return;
+        }
         self.demo_queue = vec![track.clone()];
         self.demo_index = 0;
         self.player.duration_ms = track.duration_ms;
@@ -2337,6 +2496,8 @@ impl Rustify {
                                     .map(|tracks| tracks.len())
                                     .unwrap_or(0),
                                 loading: self.library.loading_playlists,
+                                local: &self.library.local_tracks,
+                                local_scanning: self.library.local_scanning,
                             },
                         );
                     }
@@ -2754,6 +2915,15 @@ impl Rustify {
             Some(library::LibraryAction::PlayLiked) => self.play_liked(),
             Some(library::LibraryAction::SetSort(sort)) => self.library.sort = sort,
             Some(library::LibraryAction::OpenShow(id)) => self.open_show(id),
+            Some(library::LibraryAction::PlayLocal(index)) => {
+                if let Some(track) = self.library.local_tracks.get(index).cloned() {
+                    // Next/previous walk the local list, not the Spotify queue.
+                    self.demo_queue = self.library.local_tracks.clone();
+                    self.demo_index = index;
+                    self.play_track(track);
+                }
+            }
+            Some(library::LibraryAction::RescanLocal) => self.rescan_local(),
             None => {}
         }
 
@@ -3282,6 +3452,7 @@ impl Rustify {
         let mut play_here = false;
         let mut retry_audio = false;
         let mut quality_changed = false;
+        let mut rescan = false;
 
         egui::Window::new("Ustawienia")
             .open(&mut open)
@@ -3357,6 +3528,73 @@ impl Rustify {
                         .color(theme::TEXT_FAINT),
                 );
                 ui.add(egui::TextEdit::singleline(&mut self.settings_port).desired_width(90.0));
+
+                ui.add_space(14.0);
+                ui.label(
+                    RichText::new("Foldery lokalne")
+                        .size(15.0)
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.label(
+                    RichText::new(
+                        "Rustify gra twoje pliki (mp3, flac, ogg, wav) z tych folderów — jak \
+                         „Local Files” w Spotify.",
+                    )
+                    .size(11.5)
+                    .color(theme::TEXT_MUTED),
+                );
+                ui.add_space(4.0);
+
+                for (index, folder) in self.config.local_folders.clone().iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(folder)
+                                .size(11.5)
+                                .color(theme::TEXT)
+                                .truncate(),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("Usuń").size(11.0).color(theme::TEXT_MUTED),
+                                    )
+                                    .frame(false),
+                                )
+                                .clicked()
+                            {
+                                self.config.local_folders.remove(index);
+                                self.config.save();
+                                rescan = true;
+                            }
+                        });
+                    });
+                }
+
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.local_folder_input)
+                            .desired_width(300.0)
+                            .hint_text("/home/ty/Muzyka"),
+                    );
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("Dodaj").size(11.5).color(theme::TEXT))
+                                .fill(theme::SURFACE_2)
+                                .corner_radius(egui::CornerRadius::same(99)),
+                        )
+                        .clicked()
+                    {
+                        let folder = self.local_folder_input.trim().to_string();
+                        if !folder.is_empty() && !self.config.local_folders.contains(&folder) {
+                            self.config.local_folders.push(folder);
+                            self.config.save();
+                            self.local_folder_input.clear();
+                            rescan = true;
+                        }
+                    }
+                });
 
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
@@ -3503,6 +3741,9 @@ impl Rustify {
         if quality_changed {
             self.config.save();
             self.audio.set_quality(self.audio_quality());
+        }
+        if rescan {
+            self.rescan_local();
         }
     }
 
@@ -4044,6 +4285,7 @@ impl eframe::App for Rustify {
         self.remember_window(&ctx);
         self.handle_events();
         self.maybe_poll_playback();
+        self.poll_local();
 
         if !ctx.egui_wants_keyboard_input()
             && ctx.input(|input| input.key_pressed(egui::Key::Space))

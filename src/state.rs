@@ -284,6 +284,8 @@ pub enum LibraryFilter {
     Albums,
     Artists,
     Podcasts,
+    /// Files from the folders picked in the settings ("Utwory lokalne").
+    Local,
 }
 
 /// How "Twoja biblioteka" is ordered (Spotify's "Ostatnio dodane / Alfabetycznie / Twórca").
@@ -335,6 +337,9 @@ pub struct Library {
     pub shows: Vec<Show>,
     pub show_details: HashMap<String, Show>,
     pub liked: Option<Vec<Track>>,
+    /// "Utwory lokalne" — scanned from the user's own folders.
+    pub local_tracks: Vec<Track>,
+    pub local_scanning: bool,
     /// Ids the user follows / has saved, so buttons can show the right state.
     pub followed_ids: HashSet<String>,
     pub saved_album_ids: HashSet<String>,

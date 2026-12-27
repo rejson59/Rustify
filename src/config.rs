@@ -45,6 +45,9 @@ pub struct Config {
     /// Last few search queries, newest first ("Ostatnie wyszukiwania").
     #[serde(default)]
     pub recent_searches: Vec<String>,
+    /// Folders scanned for "Utwory lokalne" (Spotify's local files).
+    #[serde(default)]
+    pub local_folders: Vec<String>,
 }
 
 fn default_bitrate() -> u16 {
@@ -77,6 +80,7 @@ impl Default for Config {
             window: None,
             last_view: None,
             recent_searches: Vec::new(),
+            local_folders: Vec::new(),
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, RichText};
 
-use crate::spotify::models::{Album, Artist, Playlist, Show};
+use crate::spotify::models::{format_total, Album, Artist, Playlist, Show, Track};
 use crate::state::{LibraryFilter, LibrarySort};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon};
@@ -16,6 +16,9 @@ pub struct LibraryData<'a> {
     pub shows: &'a [Show],
     pub liked_count: usize,
     pub loading: bool,
+    /// "Utwory lokalne" from the folders picked in the settings.
+    pub local: &'a [Track],
+    pub local_scanning: bool,
 }
 
 pub enum LibraryAction {
@@ -28,6 +31,10 @@ pub enum LibraryAction {
     OpenArtist(String),
     OpenLiked,
     PlayLiked,
+    /// Play the n-th local file.
+    PlayLocal(usize),
+    /// Scan the local folders again.
+    RescanLocal,
 }
 
 pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
@@ -47,6 +54,7 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
                 LibraryFilter::Albums => data.albums.len(),
                 LibraryFilter::Artists => data.artists.len(),
                 LibraryFilter::Podcasts => data.shows.len(),
+                LibraryFilter::Local => data.local.len(),
             };
             ui.label(
                 RichText::new(format!("{count}"))
@@ -64,6 +72,7 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
             (LibraryFilter::Albums, "Albumy"),
             (LibraryFilter::Artists, "Artyści"),
             (LibraryFilter::Podcasts, "Podcasty"),
+            (LibraryFilter::Local, "Lokalne"),
         ] {
             if widgets::pill(ui, label, data.filter == filter).clicked() {
                 action = Some(LibraryAction::SetFilter(filter));
@@ -95,6 +104,10 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
     if data.loading {
         widgets::loading_rows(ui, 4);
         return action;
+    }
+
+    if data.filter == LibraryFilter::Local {
+        return local_list(ui, action, data);
     }
 
     ui.horizontal_wrapped(|ui| {
@@ -174,10 +187,80 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
                     }
                 }
             }
+            LibraryFilter::Local => {}
         }
     });
 
     ui.add_space(24.0);
+    action
+}
+
+/// "Utwory lokalne": a plain list, because files have no grid-worthy artwork.
+fn local_list(ui: &mut egui::Ui, mut action: Option<LibraryAction>, data: LibraryData<'_>) -> Option<LibraryAction> {
+    if data.local_scanning {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(
+                RichText::new("Skanuję foldery…")
+                    .size(12.5)
+                    .color(theme::TEXT_MUTED),
+            );
+        });
+        return action;
+    }
+
+    if data.local.is_empty() {
+        widgets::empty_state(
+            ui,
+            Icon::Music,
+            "Nie ma tu jeszcze żadnych plików",
+            "Dodaj folder z muzyką w Ustawieniach → „Foldery lokalne”, a Rustify zeskanuje go tak jak Spotify.",
+        );
+        return action;
+    }
+
+    ui.horizontal(|ui| {
+        let total_ms: u64 = data.local.iter().map(|track| track.duration_ms).sum();
+        ui.label(
+            RichText::new(format!(
+                "{} utworów • {}",
+                data.local.len(),
+                format_total(total_ms)
+            ))
+            .size(12.0)
+            .color(theme::TEXT_MUTED),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(
+                    egui::Button::new(
+                        RichText::new("Zeskanuj ponownie")
+                            .size(11.5)
+                            .color(theme::TEXT_MUTED),
+                    )
+                    .fill(theme::SURFACE)
+                    .corner_radius(egui::CornerRadius::same(99)),
+                )
+                .clicked()
+            {
+                action = Some(LibraryAction::RescanLocal);
+            }
+        });
+    });
+    ui.add_space(8.0);
+
+    egui::ScrollArea::vertical()
+        .id_salt("local-tracks")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for (index, track) in data.local.iter().enumerate() {
+                let response = widgets::queue_row(ui, track, false);
+                if response.clicked() {
+                    action = Some(LibraryAction::PlayLocal(index));
+                }
+            }
+        });
+
     action
 }
 

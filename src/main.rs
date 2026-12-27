@@ -9,6 +9,9 @@ mod app;
 mod audio;
 mod config;
 mod demo;
+mod local;
+#[cfg(feature = "local-playback")]
+mod local_audio;
 mod lyrics;
 mod net;
 mod palette;

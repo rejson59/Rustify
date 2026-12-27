@@ -43,6 +43,8 @@ pub enum Event {
     SavedEpisodes(Vec<String>),
     /// Lyrics for a track id: `None` lines mean "no entry", `Err` a failed lookup.
     Lyrics(String, Result<Lyrics, String>),
+    /// "Utwory lokalne" finished scanning.
+    LocalTracks(Vec<Track>),
     PlaylistCreated(Box<Playlist>),
     Queue(Vec<Track>),
     /// Accent colour extracted from a cover (`url`, `colour`).

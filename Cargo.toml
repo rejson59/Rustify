@@ -14,7 +14,7 @@ default-run = "rustify"
 # the audio itself (librespot). Turn it off with `--no-default-features` if you
 # only want the lightweight remote control build.
 default = ["local-playback"]
-local-playback = ["dep:librespot", "dep:tokio"]
+local-playback = ["dep:librespot", "dep:tokio", "dep:rodio"]
 
 [dependencies]
 # --- UI: egui via eframe, GL backend (lighter + faster to build than wgpu) ---
@@ -46,6 +46,15 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # --- Local playback (optional, on by default) ---
+# Local files ("Utwory lokalne"): mp3/flac/ogg/wav straight from your own folders.
+# librespot already pulls rodio 0.21 in, so this only adds the decoder features.
+rodio = { version = "0.21", optional = true, default-features = false, features = [
+    "playback",
+    "mp3",
+    "flac",
+    "vorbis",
+    "wav",
+] }
 librespot = { version = "0.8", optional = true, default-features = false, features = [
     "rustls-tls-native-roots",
     "rodio-backend",
