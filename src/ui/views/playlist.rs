@@ -89,10 +89,14 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
             title: &data.playlist.name,
             description: data.playlist.description.as_deref(),
             meta: format!(
-                "{}  •  {} utworów, {}",
+                "{}  •  {} utworów, {}{}",
                 data.playlist.owner.name(),
                 data.playlist.track_count(),
-                format_total(total_ms)
+                format_total(total_ms),
+                match data.playlist.public {
+                    Some(false) => "  •  🔒 prywatna",
+                    _ => "",
+                }
             ),
             art: data.playlist.art().as_deref(),
             seed: &data.playlist.name,

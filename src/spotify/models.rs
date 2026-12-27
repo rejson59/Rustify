@@ -359,6 +359,9 @@ pub struct Playlist {
     pub uri: String,
     #[serde(default)]
     pub snapshot_id: Option<String>,
+    /// `None` when Spotify does not say (e.g. playlists you do not own).
+    #[serde(default)]
+    pub public: Option<bool>,
 }
 
 impl Playlist {

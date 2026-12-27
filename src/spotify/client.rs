@@ -683,6 +683,7 @@ impl Spotify {
         playlist_id: &str,
         name: Option<&str>,
         description: Option<&str>,
+        public: Option<bool>,
     ) -> ApiResult<()> {
         let mut body = json!({});
         if let Some(name) = name {
@@ -690,6 +691,9 @@ impl Spotify {
         }
         if let Some(description) = description {
             body["description"] = json!(description);
+        }
+        if let Some(public) = public {
+            body["public"] = json!(public);
         }
         self.send(
             Method::PUT,

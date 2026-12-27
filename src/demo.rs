@@ -40,6 +40,7 @@ const CATALOG: &[(&str, &str, &str, u64)] = &[
 ];
 
 struct DemoPlaylist {
+    public: bool,
     id: &'static str,
     name: &'static str,
     description: &'static str,
@@ -49,6 +50,7 @@ struct DemoPlaylist {
 
 const PLAYLISTS: &[DemoPlaylist] = &[
     DemoPlaylist {
+        public: true,
         id: "demo-coding",
         name: "Coding Flow",
         description: "Rust się sam nie napisze. Lo-fi bez wokali, zero rozpraszania.",
@@ -56,6 +58,7 @@ const PLAYLISTS: &[DemoPlaylist] = &[
         tracks: &[0, 4, 7, 13, 18, 20, 23, 27, 9, 15],
     },
     DemoPlaylist {
+        public: true,
         id: "demo-polska",
         name: "Polski sen",
         description: "Beton, Zuzanna Kres i reszta — najlepsze z domestic scene.",
@@ -63,6 +66,7 @@ const PLAYLISTS: &[DemoPlaylist] = &[
         tracks: &[2, 5, 11, 16, 19, 21, 24, 26],
     },
     DemoPlaylist {
+        public: true,
         id: "demo-night",
         name: "Night Drive",
         description: "Na trasę po mieście o drugiej w nocy.",
@@ -70,6 +74,7 @@ const PLAYLISTS: &[DemoPlaylist] = &[
         tracks: &[0, 4, 20, 27, 12, 8, 14, 25],
     },
     DemoPlaylist {
+        public: true,
         id: "demo-focus",
         name: "Deep Focus",
         description: "Ambient i delikatne bity do pracy z kodem.",
@@ -77,6 +82,7 @@ const PLAYLISTS: &[DemoPlaylist] = &[
         tracks: &[3, 9, 22, 17, 15, 6, 13],
     },
     DemoPlaylist {
+        public: true,
         id: "demo-ranek",
         name: "Dobry ranek",
         description: "Kawa, słońce, spokojny start dnia.",
@@ -84,6 +90,7 @@ const PLAYLISTS: &[DemoPlaylist] = &[
         tracks: &[26, 21, 19, 3, 9, 23, 10],
     },
     DemoPlaylist {
+        public: false,
         id: "demo-garage",
         name: "Garage Rock Revival",
         description: "Gitary, które brzmią jak nagrane w jednym pokoju.",
@@ -432,6 +439,7 @@ pub fn playlists() -> Vec<Playlist> {
             }),
             uri: format!("spotify:playlist:{}", demo.id),
             snapshot_id: None,
+            public: Some(demo.public),
         })
         .collect()
 }

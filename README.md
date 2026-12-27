@@ -77,7 +77,7 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 - **Edycja playlist** — „Dodaj do playlisty” z menu każdego wiersza (utwór z albumu, artysty
   albo wyników szukania), „Usuń z playlisty” i przeciąganie wierszy, żeby zmienić kolejność
   (prawdziwe `POST` / `DELETE` / `PUT /playlists/{id}/tracks`, z optymistycznym UI), plus
-  zmiana nazwy i opisu playlisty (`PUT /playlists/{id}`).
+  zmiana nazwy, opisu i widoczności playlisty — publiczna albo prywatna (`PUT /playlists/{id}`).
 - **Biblioteka** — sortowanie (ostatnio dodane / alfabetycznie / twórca), tworzenie playlisty
   z „＋”, obserwowanie artystów i zapisywanie albumów jednym kliknięciem (prawdziwe
   `PUT /me/following`, `PUT /me/albums`).
@@ -111,7 +111,7 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 - [x] Odtwarzanie **w samym Rustify** (wbudowany `librespot` → Rustify jako urządzenie Connect,
       bez otwierania oficjalnej aplikacji)
 - [x] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
-- [x] Zmiana nazwy i opisu playlisty z UI (`PUT /playlists/{id}`)
+- [x] Zmiana nazwy, opisu i widoczności playlisty z UI (`PUT /playlists/{id}`)
 - [x] **Utwory lokalne** — własne pliki mp3/flac/ogg/wav z wybranych folderów
       (Ustawienia → „Foldery lokalne”). Rustify czyta tagi ID3v2 (tytuł, wykonawca, album i okładka
       z ramki `APIC`), a gdy ich nie ma, bierze nazwę pliku („Artysta - Tytuł”); odtwarza je własnym

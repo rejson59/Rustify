@@ -28,6 +28,8 @@ struct RenameState {
     playlist_id: String,
     name: String,
     description: String,
+    /// `true` = public playlist, `false` = only you can see it.
+    public: bool,
 }
 
 /// What our own Connect device is doing (see `src/audio.rs`).
@@ -2850,6 +2852,11 @@ impl Rustify {
                     if let Some(playlist) = self.library.playlist(id).cloned() {
                         self.rename = Some(RenameState {
                             playlist_id: id.clone(),
+                            public: self
+                                .library
+                                .playlist(&id)
+                                .and_then(|playlist| playlist.public)
+                                .unwrap_or(true),
                             name: playlist.name,
                             description: playlist.description.clone().unwrap_or_default(),
                         });
@@ -3910,6 +3917,7 @@ impl Rustify {
         let mut close = false;
         let mut name = state.name.clone();
         let mut description = state.description.clone();
+        let mut public = state.public;
 
         egui::Window::new("Zmień nazwę i opis")
             .open(&mut open)
@@ -3941,6 +3949,17 @@ impl Rustify {
                         .desired_width(f32::INFINITY)
                         .char_limit(300),
                 );
+                ui.add_space(8.0);
+                ui.checkbox(&mut public, RichText::new("Publiczna playlista").size(12.0));
+                ui.label(
+                    RichText::new(if public {
+                        "Każdy z linkiem może ją zobaczyć."
+                    } else {
+                        "Widoczna tylko dla Ciebie."
+                    })
+                    .size(10.5)
+                    .color(theme::TEXT_FAINT),
+                );
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     if ui
@@ -3969,12 +3988,14 @@ impl Rustify {
                 &state.playlist_id,
                 name.trim(),
                 description.trim().to_string(),
+                public,
             );
         } else if !save && !close && open {
             // Still editing: put the state back.
             self.rename = Some(RenameState {
                 name,
                 description,
+                public,
                 ..state
             });
         } else if save && name.trim().is_empty() {
@@ -3982,12 +4003,19 @@ impl Rustify {
             self.rename = Some(RenameState {
                 name,
                 description,
+                public,
                 ..state
             });
         }
     }
 
-    fn save_playlist_details(&mut self, playlist_id: &str, name: &str, description: String) {
+    fn save_playlist_details(
+        &mut self,
+        playlist_id: &str,
+        name: &str,
+        description: String,
+        public: bool,
+    ) {
         let description = if description.is_empty() {
             None
         } else {
@@ -3997,6 +4025,7 @@ impl Rustify {
         if let Some(playlist) = self.library.playlist_mut(playlist_id) {
             playlist.name = name.to_string();
             playlist.description = description.clone();
+            playlist.public = Some(public);
         }
         if let Some(summary) = self.library.summary_mut(playlist_id) {
             summary.name = name.to_string();
@@ -4012,7 +4041,12 @@ impl Rustify {
         let id = playlist_id.to_string();
         let new_name = name.to_string();
         self.net.spawn(move |_| {
-            match spotify.playlist_set_details(&id, Some(&new_name), description.as_deref()) {
+            match spotify.playlist_set_details(
+                &id,
+                Some(&new_name),
+                description.as_deref(),
+                Some(public),
+            ) {
                 Ok(()) => Some(Event::Done(format!("Zapisano „{new_name}”"))),
                 Err(error) => Some(Event::Error(error.to_string())),
             }
