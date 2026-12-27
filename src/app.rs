@@ -2252,10 +2252,7 @@ impl Rustify {
                         if row.clicked() {
                             navigate = Some(View::Liked);
                         }
-                        if row
-                            .dnd_hover_payload::<widgets::DraggedTrack>()
-                            .is_some()
-                        {
+                        if row.dnd_hover_payload::<widgets::DraggedTrack>().is_some() {
                             ui.painter().rect_filled(
                                 row.rect,
                                 CornerRadius::same(8),
@@ -2287,10 +2284,7 @@ impl Rustify {
                         if row.clicked() {
                             navigate = Some(View::Playlist(playlist.id.clone()));
                         }
-                        if row
-                            .dnd_hover_payload::<widgets::DraggedTrack>()
-                            .is_some()
-                        {
+                        if row.dnd_hover_payload::<widgets::DraggedTrack>().is_some() {
                             ui.painter().rect_filled(
                                 row.rect,
                                 CornerRadius::same(8),
