@@ -41,9 +41,10 @@ jobs:
           set -o pipefail
           cargo check --all-targets 2>&1 | tee check.log
 
+      # Test output joins check.log so a failing test shows up in the commit comment.
       - name: cargo test
         shell: bash
-        run: cargo test --all-targets
+        run: cargo test --all-targets 2>&1 | tee -a check.log
 
       # The lightweight remote-control build must stay valid too.
       - name: cargo check (no local playback)
