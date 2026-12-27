@@ -200,7 +200,9 @@ impl Rustify {
             Some(saved) => (saved[0] - size[0]).abs() > 8.0 || (saved[1] - size[1]).abs() > 8.0,
             None => true,
         };
-        if !changed || (self.config.window.is_some() && self.window_saved_at.elapsed() < Duration::from_secs(2))
+        if !changed
+            || (self.config.window.is_some()
+                && self.window_saved_at.elapsed() < Duration::from_secs(2))
         {
             return;
         }
@@ -3199,11 +3201,7 @@ impl Rustify {
         let id = playlist_id.to_string();
         let new_name = name.to_string();
         self.net.spawn(move |_| {
-            match spotify.playlist_set_details(
-                &id,
-                Some(&new_name),
-                description.as_deref(),
-            ) {
+            match spotify.playlist_set_details(&id, Some(&new_name), description.as_deref()) {
                 Ok(()) => Some(Event::Done(format!("Zapisano „{new_name}”"))),
                 Err(error) => Some(Event::Error(error.to_string())),
             }

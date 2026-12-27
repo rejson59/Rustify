@@ -37,6 +37,8 @@ pub enum PlaylistAction {
         from: usize,
         insert_at: usize,
     },
+    /// Open the "Zmień nazwę" dialog.
+    Rename,
 }
 
 pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction> {
