@@ -203,7 +203,11 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
                 let card = widgets::card(
                     ui,
                     &other.name,
-                    &format!("{} • {}", other.kind_label(), other.year().unwrap_or_default()),
+                    &format!(
+                        "{} • {}",
+                        other.kind_label(),
+                        other.year().unwrap_or_default()
+                    ),
                     other.art().as_deref(),
                     &other.name,
                     156.0,
