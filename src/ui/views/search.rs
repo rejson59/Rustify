@@ -136,15 +136,8 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
                 widgets::section_header(ui, "Ostatnie wyszukiwania", None);
                 ui.add_space(4.0);
                 for query in state.recent.iter().take(8) {
-                    let row = widgets::library_item(
-                        ui,
-                        query,
-                        "Wyszukiwanie",
-                        None,
-                        query,
-                        true,
-                        false,
-                    );
+                    let row =
+                        widgets::library_item(ui, query, "Wyszukiwanie", None, query, true, false);
                     if row.clicked() {
                         action = Some(SearchAction::Submit(query.clone()));
                     }
