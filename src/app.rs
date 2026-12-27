@@ -1862,6 +1862,7 @@ impl Rustify {
                     });
                 }
             }
+            LibraryFilter::Local => {}
             LibraryFilter::Playlists => {}
         }
     }
@@ -2284,6 +2285,60 @@ impl Rustify {
                             widgets::loading_rows(ui, 3);
                         } else {
                             widgets::sidebar_hint(ui, "Nie obserwujesz jeszcze artystów.");
+                        }
+                    }
+                }
+                LibraryFilter::Local => {
+                    let query = self.library_query.to_lowercase();
+                    let tracks: Vec<Track> = self
+                        .library
+                        .local_tracks
+                        .iter()
+                        .filter(|track| {
+                            matches_query(&track.name) || matches_query(&track.artists_line())
+                        })
+                        .take(60)
+                        .cloned()
+                        .collect();
+                    let selected = matches!(&current, View::Library)
+                        && matches!(self.library.filter, LibraryFilter::Local);
+                    for (index, track) in tracks.iter().enumerate() {
+                        let subtitle = if track.artists_line().is_empty() {
+                            "Plik lokalny".to_string()
+                        } else {
+                            track.artists_line()
+                        };
+                        if widgets::library_item(
+                            ui,
+                            &track.name,
+                            &subtitle,
+                            track.art().as_deref(),
+                            &track.name,
+                            false,
+                            selected && index == 0,
+                        )
+                        .clicked()
+                        {
+                            self.demo_queue = self.library.local_tracks.clone();
+                            if let Some(position) = self
+                                .library
+                                .local_tracks
+                                .iter()
+                                .position(|item| item.id == track.id)
+                            {
+                                self.demo_index = position;
+                            }
+                            self.play_track(track.clone());
+                        }
+                    }
+                    if self.library.local_tracks.is_empty() {
+                        if self.library.local_scanning {
+                            widgets::loading_rows(ui, 3);
+                        } else {
+                            widgets::sidebar_hint(
+                                ui,
+                                "Brak plików. Dodaj folder w Ustawieniach → „Foldery lokalne”.",
+                            );
                         }
                     }
                 }
@@ -3551,8 +3606,7 @@ impl Rustify {
                         ui.label(
                             RichText::new(folder)
                                 .size(11.5)
-                                .color(theme::TEXT)
-                                .truncate(),
+                                .color(theme::TEXT),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui
