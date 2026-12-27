@@ -109,7 +109,9 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
         if let Some(track_action) = widgets::track_table(ui, &shown, &table) {
             let pick = |index: usize| shown.get(index).cloned();
             action = match track_action {
-                TrackAction::Play(index) => pick(index).map(|track| HomeAction::PlayTrack(Box::new(track))),
+                TrackAction::Play(index) => {
+                    pick(index).map(|track| HomeAction::PlayTrack(Box::new(track)))
+                }
                 TrackAction::ToggleLike(index) => {
                     pick(index).map(|track| HomeAction::ToggleLike(Box::new(track)))
                 }
@@ -134,8 +136,9 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
                             .unwrap_or_default(),
                     )
                 }),
-                TrackAction::AddToPlaylist(index, playlist_id) => pick(index)
-                    .map(|track| HomeAction::AddToPlaylist(Box::new(track), playlist_id)),
+                TrackAction::AddToPlaylist(index, playlist_id) => {
+                    pick(index).map(|track| HomeAction::AddToPlaylist(Box::new(track), playlist_id))
+                }
                 TrackAction::RemoveFromPlaylist(_) | TrackAction::MoveTrack { .. } => None,
             };
         }
