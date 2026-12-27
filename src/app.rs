@@ -1145,7 +1145,7 @@ impl Rustify {
         let duration = if self.player.duration_ms > 0 {
             Some(self.player.duration_ms as f64 / 1000.0)
         } else {
-            track.duration_ms.map(|ms| ms as f64 / 1000.0)
+            Some(track.duration_ms as f64 / 1000.0).filter(|seconds| *seconds > 0.0)
         };
 
         self.net.spawn(move |_| {
