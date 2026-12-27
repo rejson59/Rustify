@@ -327,7 +327,9 @@ fn parse_apic(content: &[u8]) -> Option<Picture> {
 /// `PIC` (ID3v2.2): encoding, 3-letter image format, picture type, description\0, data.
 fn parse_pic(content: &[u8]) -> Option<Picture> {
     let (&encoding, rest) = content.split_first()?;
-    let format = std::str::from_utf8(rest.get(..3)?).ok()?.to_ascii_lowercase();
+    let format = std::str::from_utf8(rest.get(..3)?)
+        .ok()?
+        .to_ascii_lowercase();
     let rest = rest.get(3..)?;
     let rest = rest.get(1..)?;
     let data = skip_description(rest, encoding)?;
