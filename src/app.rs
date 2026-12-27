@@ -1780,15 +1780,15 @@ impl Rustify {
 
                     if matches_query("Polubione utwory")
                         && widgets::library_item(
-                        ui,
-                        "Polubione utwory",
-                        &format!("Playlista • {liked_count} utworów"),
-                        None,
-                        "Polubione utwory",
-                        false,
-                        liked_selected,
-                    )
-                    .clicked()
+                            ui,
+                            "Polubione utwory",
+                            &format!("Playlista • {liked_count} utworów"),
+                            None,
+                            "Polubione utwory",
+                            false,
+                            liked_selected,
+                        )
+                        .clicked()
                     {
                         navigate = Some(View::Liked);
                     }
@@ -3276,7 +3276,7 @@ impl Rustify {
             return;
         };
 
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let playing = self.player.is_playing;
         let progress = self.player.progress();
         let position = self.player.position_ms();
@@ -3296,6 +3296,7 @@ impl Rustify {
         let mut seek: Option<u64> = None;
         let mut open_artist = false;
 
+        #[allow(deprecated)]
         egui::Area::new(egui::Id::new("rustify-full-player"))
             .fixed_pos(screen.min)
             .order(egui::Order::Foreground)
@@ -3329,13 +3330,10 @@ impl Rustify {
                             });
                         });
 
-                        let art = ((screen.height() - 320.0).max(160.0))
-                            .min(screen.width() * 0.55);
+                        let art = ((screen.height() - 320.0).max(160.0)).min(screen.width() * 0.55);
                         ui.vertical_centered(|ui| {
-                            let (rect, _) = ui.allocate_exact_size(
-                                egui::vec2(art, art),
-                                egui::Sense::hover(),
-                            );
+                            let (rect, _) =
+                                ui.allocate_exact_size(egui::vec2(art, art), egui::Sense::hover());
                             widgets::paint_cover(
                                 ui.painter(),
                                 rect,
@@ -3360,8 +3358,7 @@ impl Rustify {
                             );
 
                             ui.add_space(18.0);
-                            let (_, dragged) =
-                                widgets::progress_bar(ui, progress, 420.0, true);
+                            let (_, dragged) = widgets::progress_bar(ui, progress, 420.0, true);
                             if let Some(value) = dragged {
                                 seek = Some((value as f64 * duration as f64) as u64);
                             }
@@ -3379,9 +3376,17 @@ impl Rustify {
                             ui.horizontal(|ui| {
                                 if widgets::icon_button(
                                     ui,
-                                    if liked { Icon::HeartFilled } else { Icon::Heart },
+                                    if liked {
+                                        Icon::HeartFilled
+                                    } else {
+                                        Icon::Heart
+                                    },
                                     30.0,
-                                    if liked { theme::GREEN } else { theme::TEXT_MUTED },
+                                    if liked {
+                                        theme::GREEN
+                                    } else {
+                                        theme::TEXT_MUTED
+                                    },
                                     "Polub",
                                 )
                                 .clicked()
@@ -3481,7 +3486,10 @@ impl Rustify {
                     ),
                     (
                         "Widok",
-                        &[("Klik w okładkę", "Pełny widok „Teraz odtwarzane”"), ("?", "Ta pomoc")],
+                        &[
+                            ("Klik w okładkę", "Pełny widok „Teraz odtwarzane”"),
+                            ("?", "Ta pomoc"),
+                        ],
                     ),
                 ];
 
@@ -3496,7 +3504,10 @@ impl Rustify {
                     for (keys, description) in items {
                         ui.horizontal(|ui| {
                             let badge = egui::Button::new(
-                                RichText::new(*keys).monospace().size(11.5).color(theme::TEXT),
+                                RichText::new(*keys)
+                                    .monospace()
+                                    .size(11.5)
+                                    .color(theme::TEXT),
                             )
                             .fill(theme::SURFACE_2)
                             .stroke(Stroke::new(1.0, theme::BORDER))
