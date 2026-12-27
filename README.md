@@ -52,6 +52,7 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 | Szukanie w trakcie pisania | ✅ |
 | Skróty: spacja, ←/→ (±5 s), cmd/ctrl+←/→, cmd/ctrl+F, Esc | ✅ |
 | Okładki z ekstrakcją koloru (paleta jak w Spotify) | ✅ |
+| Tekst utworu w prawym panelu (mikrofon) — synchronizowane linie, klik = skok | ✅ |
 
 **Funkcje**
 
@@ -110,7 +111,11 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
       bez otwierania oficjalnej aplikacji)
 - [x] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
 - [x] Zmiana nazwy i opisu playlisty z UI (`PUT /playlists/{id}`)
-- [ ] Teksty piosenek, canvas
+- [x] Teksty piosenek — panel „Tekst utworu” w prawym górnym rogu „Teraz odtwarzane”. Źródłem jest
+      [LRCLIB](https://lrclib.net) (darmowe, bez klucza); gdy odpowiedź ma `syncedLyrics`, linie
+      podświetlają się w rytm utworu i przewijają, a klik w linię przeskakuje do jej momentu.
+      LRCLIB nie ma tekstu → czytelny komunikat, a nie pusty panel
+- [ ] Canvas (krótkie wideo w tle okładki)
 - [ ] Tryb offline (pobieranie utworów na dysk)
 - [x] Animacje: płynne hover na wierszach, kafelkach i przyciskach, rosnący FAB, wysuwany
       prawy panel (egui animuje wartości, więc jest płynnie)

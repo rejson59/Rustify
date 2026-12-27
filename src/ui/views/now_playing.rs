@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, RichText};
 
+use crate::lyrics::Lyrics;
 use crate::spotify::models::{Artist, Track};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon};
@@ -12,6 +13,14 @@ pub struct NowPlayingData<'a> {
     pub artist: Option<&'a Artist>,
     pub queue: &'a [Track],
     pub playing: bool,
+    /// LRCLIB lyrics for the current track, when loaded.
+    pub lyrics: Option<&'a Lyrics>,
+    pub lyrics_loading: bool,
+    pub lyrics_error: Option<&'a str>,
+    /// True while the lyrics panel replaces the cover art.
+    pub lyrics_visible: bool,
+    /// Playback position in seconds (drives the highlighted line).
+    pub position: f64,
 }
 
 pub enum NowPlayingAction {
@@ -21,6 +30,10 @@ pub enum NowPlayingAction {
     ToggleLike,
     OpenAlbum(String),
     OpenArtist(String),
+    /// Show/hide the lyrics panel.
+    ToggleLyrics,
+    /// Jump to a lyrics timestamp (seconds).
+    Seek(f64),
 }
 
 pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAction> {
@@ -36,6 +49,26 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if widgets::icon_button(ui, Icon::Close, 26.0, theme::TEXT_MUTED, "Zamknij").clicked() {
                 action = Some(NowPlayingAction::Close);
+            }
+            let lyrics_colour = if data.lyrics_visible {
+                theme::GREEN
+            } else {
+                theme::TEXT_MUTED
+            };
+            if widgets::icon_button(
+                ui,
+                Icon::Lyrics,
+                26.0,
+                lyrics_colour,
+                if data.lyrics_visible {
+                    "Ukryj tekst utworu"
+                } else {
+                    "Tekst utworu"
+                },
+            )
+            .clicked()
+            {
+                action = Some(NowPlayingAction::ToggleLyrics);
             }
         });
     });
@@ -53,6 +86,7 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
     };
 
     // ---- big cover -------------------------------------------------------
+    if !data.lyrics_visible {
     let width = ui.available_width();
     let available = (ui.available_height() - 300.0).max(110.0);
     let art_size = width.min(available).max(110.0);
@@ -75,6 +109,7 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
     );
 
     ui.add_space(12.0);
+    }
 
     // ---- title / artist / like ------------------------------------------
     ui.horizontal(|ui| {
@@ -127,6 +162,13 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
             }
         });
     });
+
+    // ---- lyrics ----------------------------------------------------------
+    if data.lyrics_visible {
+        ui.add_space(12.0);
+        lyrics_panel(ui, &data, &mut action);
+        return action;
+    }
 
     // ---- about the artist ------------------------------------------------
     if let Some(artist) = data.artist {
@@ -218,4 +260,107 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
     }
 
     action
+}
+
+/// The scrolling lyrics block: synced lines highlight and seek on click.
+fn lyrics_panel(
+    ui: &mut egui::Ui,
+    data: &NowPlayingData<'_>,
+    action: &mut Option<NowPlayingAction>,
+) {
+    if data.lyrics_loading {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(
+                RichText::new("Szukam tekstu…")
+                    .size(12.5)
+                    .color(theme::TEXT_MUTED),
+            );
+        });
+        return;
+    }
+
+    if let Some(error) = data.lyrics_error {
+        ui.label(RichText::new(error).size(12.5).color(theme::TEXT_MUTED));
+        return;
+    }
+
+    let Some(lyrics) = data.lyrics else {
+        return;
+    };
+
+    if lyrics.instrumental {
+        ui.label(
+            RichText::new("Utwór instrumentalny — brak tekstu.")
+                .size(12.5)
+                .color(theme::TEXT_MUTED),
+        );
+        return;
+    }
+
+    if lyrics.is_empty() {
+        ui.label(
+            RichText::new("Nie znaleźliśmy tekstu dla tego utworu.")
+                .size(12.5)
+                .color(theme::TEXT_MUTED),
+        );
+        return;
+    }
+
+    let current = lyrics.current_line(data.position);
+    let height = (ui.available_height() - 6.0).max(120.0);
+
+    // Follow the music, but only when the highlighted line actually moves:
+    // otherwise the user could not scroll around freely.
+    let follow_id = egui::Id::new("rustify-lyrics-follow");
+    let last = ui.ctx().data_mut(|data| {
+        let slot = data.get_temp_mut_or(follow_id, usize::MAX);
+        let previous = *slot;
+        *slot = current.unwrap_or(usize::MAX);
+        previous
+    });
+    let follow = current.filter(|_| current != Some(last));
+
+    egui::ScrollArea::vertical()
+        .id_salt("now-playing-lyrics")
+        .max_height(height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for (index, line) in lyrics.lines.iter().enumerate() {
+                let is_current = Some(index) == current;
+                let size = if is_current { 17.0 } else { 14.5 };
+                let colour = if is_current {
+                    theme::TEXT
+                } else {
+                    theme::TEXT_MUTED
+                };
+                let mut text = RichText::new(&line.text).size(size).color(colour);
+                if is_current {
+                    text = text.strong();
+                }
+                let response = ui
+                    .add(egui::Label::new(text).wrap().sense(egui::Sense::click()))
+                    .on_hover_cursor(if line.at.is_some() {
+                        egui::CursorIcon::PointingHand
+                    } else {
+                        egui::CursorIcon::Default
+                    });
+                if response.clicked() {
+                    if let Some(at) = line.at {
+                        *action = Some(NowPlayingAction::Seek(at));
+                    }
+                }
+                if is_current && follow == Some(index) {
+                    response.scroll_to_me(Some(egui::Align::Center));
+                }
+                ui.add_space(7.0);
+            }
+        });
+
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(format!("Tekst: {}", lyrics.source))
+            .size(10.0)
+            .color(theme::TEXT_FAINT),
+    );
 }

@@ -9,6 +9,7 @@ mod app;
 mod audio;
 mod config;
 mod demo;
+mod lyrics;
 mod net;
 mod palette;
 mod spotify;

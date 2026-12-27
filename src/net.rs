@@ -5,6 +5,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 
 use eframe::egui;
 
+use crate::lyrics::Lyrics;
+
 use crate::spotify::auth::StoredToken;
 use crate::spotify::{
     Album, Artist, Device, PlaybackState, Playlist, SearchResults, Show, Track, UserProfile,
@@ -39,6 +41,8 @@ pub enum Event {
     Show(Box<Show>),
     /// Ids of the episodes saved to the user's library.
     SavedEpisodes(Vec<String>),
+    /// Lyrics for a track id: `None` lines mean "no entry", `Err` a failed lookup.
+    Lyrics(String, Result<Lyrics, String>),
     PlaylistCreated(Box<Playlist>),
     Queue(Vec<Track>),
     /// Accent colour extracted from a cover (`url`, `colour`).

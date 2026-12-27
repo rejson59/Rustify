@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use crate::lyrics::Lyrics;
 use crate::spotify::models::{
     Album, Artist, Device, PlaybackState, Playlist, SearchResults, Show, Track,
 };
@@ -479,6 +480,18 @@ pub struct Home {
     pub top_artists: Vec<Artist>,
     pub new_releases: Vec<Album>,
     pub loaded: bool,
+}
+
+/// The "Tekst utworu" panel: LRCLIB lyrics for the track that is playing.
+#[derive(Default)]
+pub struct LyricsState {
+    /// Id of the track the current answer belongs to.
+    pub track_id: Option<String>,
+    pub loading: bool,
+    pub data: Option<Lyrics>,
+    pub error: Option<String>,
+    /// Whether the panel replaces the cover in the now-playing view.
+    pub visible: bool,
 }
 
 pub struct Toast {

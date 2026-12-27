@@ -93,6 +93,8 @@ pub struct Rustify {
     show_shortcuts: bool,
     /// Full-screen "now playing" takeover.
     show_full_player: bool,
+    /// "Tekst utworu" panel — LRCLIB lyrics for the current track.
+    lyrics: crate::state::LyricsState,
     /// Live search: query we last asked for, and when the user stopped typing.
     search_last_typed: Option<Instant>,
     search_pending: String,
@@ -151,6 +153,7 @@ impl Rustify {
             playlist_filter: String::new(),
             show_shortcuts: false,
             show_full_player: false,
+            lyrics: crate::state::LyricsState::default(),
             search_last_typed: None,
             search_pending: String::new(),
             settings_client_id: config.client_id().unwrap_or_default(),
@@ -639,6 +642,22 @@ impl Rustify {
                     self.library.shows = shows;
                     self.library.loading_shows = false;
                 }
+                Event::Lyrics(track_id, result) => {
+                    // Ignore answers for a track we already skipped past.
+                    if self.lyrics.track_id.as_deref() == Some(track_id.as_str()) {
+                        self.lyrics.loading = false;
+                        match result {
+                            Ok(lyrics) => {
+                                self.lyrics.data = Some(lyrics);
+                                self.lyrics.error = None;
+                            }
+                            Err(error) => {
+                                self.lyrics.data = None;
+                                self.lyrics.error = Some(error);
+                            }
+                        }
+                    }
+                }
                 Event::TopTracks(tracks) => self.home.top_tracks = tracks,
                 Event::TopArtists(artists) => self.home.top_artists = artists,
                 Event::SavedEpisodes(ids) => {
@@ -1091,6 +1110,48 @@ impl Rustify {
             self.player.is_playing = true;
             self.player.set_position(0);
         }
+    }
+
+    /// Make sure the lyrics panel has an answer for the track that is playing.
+    fn ensure_lyrics(&mut self) {
+        if !self.lyrics.visible {
+            return;
+        }
+        let Some(track) = self.player.track.clone() else {
+            return;
+        };
+        let Some(track_id) = track.id.clone().filter(|id| !id.is_empty()) else {
+            return;
+        };
+        if self.lyrics.track_id.as_deref() == Some(track_id.as_str()) {
+            return;
+        }
+
+        self.lyrics.track_id = Some(track_id.clone());
+        self.lyrics.data = None;
+        self.lyrics.error = None;
+        self.lyrics.loading = true;
+
+        if self.demo {
+            // The demo has no internet on purpose; say so instead of hanging.
+            self.lyrics.loading = false;
+            self.lyrics.error = Some("W trybie demo teksty są wyłączone.".to_string());
+            return;
+        }
+
+        let artist = track.artists_line();
+        let title = track.name.clone();
+        let album = track.album.as_ref().map(|album| album.name.clone());
+        let duration = if self.player.duration_ms > 0 {
+            Some(self.player.duration_ms as f64 / 1000.0)
+        } else {
+            track.duration_ms.map(|ms| ms as f64 / 1000.0)
+        };
+
+        self.net.spawn(move |_| {
+            let result = crate::lyrics::fetch(&artist, &title, album.as_deref(), duration);
+            Some(Event::Lyrics(track_id, result))
+        });
     }
 
     fn seek_to(&mut self, position_ms: u64) {
@@ -2930,6 +2991,10 @@ impl Rustify {
             .as_ref()
             .and_then(|id| self.library.artist(id).cloned());
 
+        self.ensure_lyrics();
+        let lyrics = self.lyrics.data.as_ref();
+        let position = self.player.position_ms() as f64 / 1000.0;
+
         let action = now_playing::show(
             ui,
             now_playing::NowPlayingData {
@@ -2938,6 +3003,11 @@ impl Rustify {
                 artist: artist.as_ref(),
                 queue: &self.queue,
                 playing: self.player.is_playing,
+                lyrics,
+                lyrics_loading: self.lyrics.loading,
+                lyrics_error: self.lyrics.error.as_deref(),
+                lyrics_visible: self.lyrics.visible,
+                position,
             },
         );
 
@@ -2951,6 +3021,15 @@ impl Rustify {
             }
             Some(now_playing::NowPlayingAction::OpenAlbum(id)) => self.open_album(id),
             Some(now_playing::NowPlayingAction::OpenArtist(id)) => self.open_artist(id),
+            Some(now_playing::NowPlayingAction::ToggleLyrics) => {
+                self.lyrics.visible = !self.lyrics.visible;
+                if self.lyrics.visible {
+                    self.ensure_lyrics();
+                }
+            }
+            Some(now_playing::NowPlayingAction::Seek(seconds)) => {
+                self.seek_to((seconds.max(0.0) * 1000.0) as u64)
+            }
             None => {}
         }
     }

@@ -44,6 +44,8 @@ pub enum Icon {
     Music,
     Queue,
     Check,
+    /// A microphone — the "Tekst utworu" button.
+    Lyrics,
     Spotify,
 }
 
@@ -407,6 +409,34 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
             painter.add(egui::Shape::line(
                 vec![at(rect, 0.44, 0.2), at(rect, 0.8, 0.34), at(rect, 0.8, 0.5)],
                 Stroke::new(line_width(rect, 0.1), color),
+            ));
+        }
+        Icon::Lyrics => {
+            // capsule body
+            painter.rect_filled(
+                Rect::from_min_max(at(rect, 0.38, 0.1), at(rect, 0.62, 0.58)),
+                CornerRadius::same((rect.width() * 0.12).max(1.0) as u8),
+                color,
+            );
+            // cradle
+            let cradle = Stroke::new(line_width(rect, 0.09), color);
+            painter.add(egui::Shape::line(
+                vec![
+                    at(rect, 0.26, 0.42),
+                    at(rect, 0.26, 0.58),
+                    at(rect, 0.74, 0.58),
+                    at(rect, 0.74, 0.42),
+                ],
+                cradle,
+            ));
+            // stand
+            painter.add(egui::Shape::line(
+                vec![at(rect, 0.5, 0.58), at(rect, 0.5, 0.84)],
+                cradle,
+            ));
+            painter.add(egui::Shape::line(
+                vec![at(rect, 0.32, 0.88), at(rect, 0.68, 0.88)],
+                cradle,
             ));
         }
         Icon::Check => {
