@@ -624,13 +624,10 @@ fn find_box<'a>(data: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
 
 /// The first `data` child: `(type, bytes)` — type 1 = text, 13 = JPEG, 14 = PNG.
 fn first_data(item: &[u8]) -> Option<(u32, &[u8])> {
-    let (_, payload) = boxes(item)
-        .into_iter()
-        .find(|(kind, _)| kind == b"data")?;
+    let (_, payload) = boxes(item).into_iter().find(|(kind, _)| kind == b"data")?;
     let header = payload.get(..8)?;
     // The data type lives in the low 24 bits of the version/flags word.
-    let data_type =
-        ((header[1] as u32) << 16) | ((header[2] as u32) << 8) | header[3] as u32;
+    let data_type = ((header[1] as u32) << 16) | ((header[2] as u32) << 8) | header[3] as u32;
     payload.get(8..).map(|value| (data_type, value))
 }
 
