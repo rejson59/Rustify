@@ -1178,7 +1178,7 @@ impl Rustify {
         };
         uris.truncate(20);
         let device = self.preferred_device_id();
-        self.run_action(move || spotify.play_uris(&uris, None, device.as_deref()));
+        self.run_action(move || spotify.play_uris(&uris, None, None, device.as_deref()));
     }
 
     fn play_track(&mut self, track: Track) {
@@ -1196,8 +1196,15 @@ impl Rustify {
             return;
         };
         let uri = track.uri.clone();
+        let position_ms = None;
         let device = self.preferred_device_id();
-        self.run_action(move || spotify.play_uris(&[uri], None, device.as_deref()));
+        self.run_action(move || spotify.play_uris(&[uri], None, position_ms, device.as_deref()));
+    }
+
+    /// "Odtwórz od początku" — ignore the resume point.
+    fn play_episode_from_start(&mut self, mut episode: crate::spotify::models::Episode) {
+        episode.resume_point = None;
+        self.play_episode(episode);
     }
 
     fn play_episode(&mut self, episode: crate::spotify::models::Episode) {
@@ -1209,11 +1216,13 @@ impl Rustify {
         if uri.is_empty() {
             return;
         }
+        // Podcasts resume where you left off — same as the real client.
+        let position_ms = Some(episode.start_position_ms());
         let Some(spotify) = self.spotify.clone() else {
             return;
         };
         let device = self.preferred_device_id();
-        self.run_action(move || spotify.play_uris(&[uri], None, device.as_deref()));
+        self.run_action(move || spotify.play_uris(&[uri], None, position_ms, device.as_deref()));
     }
 
     fn play_liked(&mut self) {
@@ -1243,7 +1252,7 @@ impl Rustify {
             return;
         }
         let device = self.preferred_device_id();
-        self.run_action(move || spotify.play_uris(&uris, None, device.as_deref()));
+        self.run_action(move || spotify.play_uris(&uris, None, None, device.as_deref()));
     }
 
     fn toggle_like_track(&mut self, track: &Track) {
@@ -2494,11 +2503,19 @@ impl Rustify {
         match show_action {
             Some(show::ShowAction::PlayLatest) => {
                 if let View::Show(id) = &view {
-                    if let Some(episode) = self
+                    let episodes = self
                         .library
                         .show(id)
-                        .and_then(|show| show.episodes_list().into_iter().next())
-                    {
+                        .map(|show| show.episodes_list())
+                        .unwrap_or_default();
+                    // "Continue listening": the newest partly played episode wins,
+                    // otherwise start from the latest one.
+                    let resume = episodes
+                        .iter()
+                        .find(|episode| episode.is_partially_played())
+                        .or_else(|| episodes.first())
+                        .cloned();
+                    if let Some(episode) = resume {
                         self.play_episode(episode);
                     }
                 }
@@ -2511,6 +2528,17 @@ impl Rustify {
                         .and_then(|show| show.episodes_list().into_iter().nth(index))
                     {
                         self.play_episode(episode);
+                    }
+                }
+            }
+            Some(show::ShowAction::Restart(index)) => {
+                if let View::Show(id) = &view {
+                    if let Some(episode) = self
+                        .library
+                        .show(id)
+                        .and_then(|show| show.episodes_list().into_iter().nth(index))
+                    {
+                        self.play_episode_from_start(episode);
                     }
                 }
             }

@@ -683,6 +683,14 @@ impl Show {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+pub struct ResumePoint {
+    #[serde(default)]
+    pub fully_played: bool,
+    #[serde(default)]
+    pub resume_position_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Episode {
     #[serde(default)]
     pub id: Option<String>,
@@ -702,9 +710,42 @@ pub struct Episode {
     pub episode_number: Option<u32>,
     #[serde(default)]
     pub show: Option<Box<Show>>,
+    #[serde(default)]
+    pub resume_point: Option<ResumePoint>,
 }
 
 impl Episode {
+    /// How much of the episode is already listened to (`0.0..=1.0`), if any.
+    pub fn progress(&self) -> Option<f32> {
+        let resume = self.resume_point.as_ref()?;
+        if resume.resume_position_ms == 0 || self.duration_ms == 0 {
+            return Some(if resume.fully_played { 1.0 } else { 0.0 });
+        }
+        Some((resume.resume_position_ms as f32 / self.duration_ms as f32).clamp(0.0, 1.0))
+    }
+
+    /// Where playback should start: the resume point, or the beginning.
+    pub fn start_position_ms(&self) -> u64 {
+        match self.resume_point.as_ref() {
+            Some(resume) if !resume.fully_played => resume.resume_position_ms,
+            _ => 0,
+        }
+    }
+
+    pub fn is_partially_played(&self) -> bool {
+        self.resume_point
+            .as_ref()
+            .map(|resume| !resume.fully_played && resume.resume_position_ms > 0)
+            .unwrap_or(false)
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.resume_point
+            .as_ref()
+            .map(|resume| resume.fully_played)
+            .unwrap_or(false)
+    }
+
     pub fn art(&self) -> Option<String> {
         Image::best(&self.images).or_else(|| self.show.as_ref().and_then(|show| show.art()))
     }

@@ -1976,5 +1976,30 @@ pub fn episode_row(
         64.0,
     );
 
+    // Spotify draws a thin green line for partly listened episodes.
+    if let Some(progress) = episode.progress() {
+        if progress > 0.0 {
+            let line = Rect::from_min_size(
+                Pos2::new(rect.left() + 8.0, rect.bottom() - 5.0),
+                Vec2::new(width - 16.0, 2.0),
+            );
+            ui.painter()
+                .rect_filled(line, CornerRadius::same(1), theme::alpha(theme::TEXT, 0.14));
+            let filled = Rect::from_min_size(
+                line.min,
+                Vec2::new(line.width() * progress.clamp(0.0, 1.0), 2.0),
+            );
+            ui.painter().rect_filled(
+                filled,
+                CornerRadius::same(1),
+                if episode.is_finished() {
+                    theme::TEXT_FAINT
+                } else {
+                    theme::GREEN
+                },
+            );
+        }
+    }
+
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

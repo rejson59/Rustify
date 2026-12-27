@@ -513,11 +513,15 @@ impl Spotify {
         &self,
         uris: &[String],
         offset: Option<u32>,
+        position_ms: Option<u64>,
         device_id: Option<&str>,
     ) -> ApiResult<()> {
         let mut body = json!({ "uris": uris });
         if let Some(position) = offset {
             body["offset"] = json!({ "position": position });
+        }
+        if let Some(position) = position_ms {
+            body["position_ms"] = json!(position);
         }
         self.send(
             Method::PUT,

@@ -15,6 +15,8 @@ pub struct ShowData<'a> {
 pub enum ShowAction {
     PlayLatest,
     PlayAt(usize),
+    /// Start an episode from the beginning (ignoring the resume point).
+    Restart(usize),
 }
 
 pub fn show(ui: &mut egui::Ui, data: ShowData<'_>) -> Option<ShowAction> {
@@ -103,9 +105,36 @@ pub fn show(ui: &mut egui::Ui, data: ShowData<'_>) -> Option<ShowAction> {
     ui.add_space(4.0);
 
     for (index, episode) in episodes.iter().enumerate() {
-        if widgets::episode_row(ui, episode, data.current, data.playing).clicked() {
+        let response = widgets::episode_row(ui, episode, data.current, data.playing);
+        if response.clicked() {
             action = Some(ShowAction::PlayAt(index));
         }
+        let _ = response.context_menu(|ui| {
+            if ui
+                .button(if episode.is_partially_played() {
+                    "Wznów od miejsca, w którym skończyłeś"
+                } else {
+                    "Odtwarzaj"
+                })
+                .clicked()
+            {
+                action = Some(ShowAction::PlayAt(index));
+                ui.close();
+            }
+            if episode.progress().unwrap_or(0.0) > 0.0
+                && ui.button("Odtwórz od początku").clicked()
+            {
+                action = Some(ShowAction::Restart(index));
+                ui.close();
+            }
+            if episode.is_finished() {
+                ui.label(
+                    RichText::new("Odsłuchane")
+                        .size(11.0)
+                        .color(theme::TEXT_FAINT),
+                );
+            }
+        });
     }
 
     ui.add_space(24.0);

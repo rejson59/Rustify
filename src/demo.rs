@@ -315,6 +315,11 @@ pub fn shows() -> Vec<Show> {
                     uri: format!("spotify:episode:{id}-{index}"),
                     episode_number: Some((episodes.len() - index) as u32),
                     show: None,
+                    // One episode is half listened so the resume UI is visible.
+                    resume_point: (index == 1).then(|| ResumePoint {
+                        fully_played: false,
+                        resume_position_ms: minutes * 60 * 1000 / 2,
+                    }),
                 })
                 .collect();
 
