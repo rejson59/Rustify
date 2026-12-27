@@ -18,7 +18,9 @@ use crate::state::{
     Home, Library, LibraryFilter, LibrarySort, Nav, Player, Repeat, Search, Toast, View,
 };
 use crate::ui::theme;
-use crate::ui::views::{album, artist, home, library, login, now_playing, playlist, search, show};
+use crate::ui::views::{
+    album, artist, home, library, login, now_playing, playlist, profile, search, show,
+};
 use crate::ui::widgets::{self, Icon};
 
 /// What our own Connect device is doing (see `src/audio.rs`).
@@ -1504,13 +1506,24 @@ impl Rustify {
                     .unwrap_or_default();
                 let art = self.profile.as_ref().and_then(|profile| profile.art());
                 let response = widgets::avatar(ui, art.as_deref(), 30.0, &name);
-                if response
+                let response = response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("Konto i ustawienia")
-                    .clicked()
-                {
-                    self.show_settings = true;
-                }
+                    .on_hover_text(&name);
+                let _ = egui::Popup::menu(&response).show(|ui| {
+                    if ui.button("Profil").clicked() {
+                        self.navigate(View::Profile);
+                        ui.close();
+                    }
+                    if ui.button("Ustawienia").clicked() {
+                        self.show_settings = true;
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Wyloguj").clicked() {
+                        self.logout();
+                        ui.close();
+                    }
+                });
 
                 ui.add_space(4.0);
 
@@ -1857,6 +1870,15 @@ impl Rustify {
                 Some(self.hero_color(art, &seed))
             }
             View::Liked => Some(crate::palette::fallback("Polubione utwory")),
+            View::Profile => {
+                let art = self.profile.as_ref().and_then(|profile| profile.art());
+                let seed = self
+                    .profile
+                    .as_ref()
+                    .map(|profile| profile.name())
+                    .unwrap_or_else(|| "Profil".to_string());
+                Some(self.hero_color(art, &seed))
+            }
             _ => None,
         };
 
@@ -1886,6 +1908,7 @@ impl Rustify {
         let mut search_action: Option<search::SearchAction> = None;
         let mut library_action: Option<library::LibraryAction> = None;
         let mut show_action: Option<show::ShowAction> = None;
+        let mut profile_action: Option<profile::ProfileAction> = None;
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -2030,6 +2053,30 @@ impl Rustify {
                                 self.ensure_album(id);
                                 widgets::loading_rows(ui, 8);
                             }
+                        }
+                    }
+                    View::Profile => {
+                        if let Some(user) = &self.profile {
+                            profile_action = profile::show(
+                                ui,
+                                profile::ProfileData {
+                                    profile: user,
+                                    playlists: &self.library.playlists,
+                                    demo: self.demo,
+                                },
+                            );
+                        } else if self.demo {
+                            let user = demo::profile();
+                            profile_action = profile::show(
+                                ui,
+                                profile::ProfileData {
+                                    profile: &user,
+                                    playlists: &self.library.playlists,
+                                    demo: true,
+                                },
+                            );
+                        } else {
+                            widgets::loading_rows(ui, 4);
                         }
                     }
                     View::Show(id) => {
@@ -2306,6 +2353,13 @@ impl Rustify {
             Some(library::LibraryAction::PlayLiked) => self.play_liked(),
             Some(library::LibraryAction::SetSort(sort)) => self.library.sort = sort,
             Some(library::LibraryAction::OpenShow(id)) => self.open_show(id),
+            None => {}
+        }
+
+        match profile_action {
+            Some(profile::ProfileAction::OpenPlaylist(id)) => self.navigate(View::Playlist(id)),
+            Some(profile::ProfileAction::PlayPlaylist(id)) => self.play_playlist(&id, Some(0)),
+            Some(profile::ProfileAction::OpenLiked) => self.navigate(View::Liked),
             None => {}
         }
 

@@ -19,6 +19,8 @@ pub enum View {
     Artist(String),
     Show(String),
     Liked,
+    /// The user's own profile page.
+    Profile,
 }
 
 impl View {
