@@ -323,7 +323,8 @@ mod tests {
     use super::*;
 
     fn frame(id: &str, text: &str) -> Vec<u8> {
-        let mut content = vec![0u8]; // latin-1
+        // Encoding byte 3 = UTF-8, which every modern tagger writes.
+        let mut content = vec![3u8];
         content.extend_from_slice(text.as_bytes());
         let mut frame = id.as_bytes().to_vec();
         frame.extend_from_slice(&(content.len() as u32).to_be_bytes());
