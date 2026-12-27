@@ -1111,9 +1111,11 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
             .map(|id| table.liked.contains(id))
             .unwrap_or(false);
 
-        let row_t = ui
-            .ctx()
-            .animate_bool_with_time(response.id.with("row-hover"), hovered || is_current, 0.10);
+        let row_t = ui.ctx().animate_bool_with_time(
+            response.id.with("row-hover"),
+            hovered || is_current,
+            0.10,
+        );
         if row_t > 0.01 {
             ui.painter().rect_filled(
                 rect,
@@ -1659,9 +1661,9 @@ pub fn library_item(
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 56.0), Sense::click());
     let hovered = response.hovered();
 
-    let t = ui
-        .ctx()
-        .animate_bool_with_time(response.id.with("row-hover"), selected || hovered, 0.10);
+    let t =
+        ui.ctx()
+            .animate_bool_with_time(response.id.with("row-hover"), selected || hovered, 0.10);
     if t > 0.01 {
         ui.painter().rect_filled(
             rect,
