@@ -23,6 +23,13 @@ use crate::ui::views::{
 };
 use crate::ui::widgets::{self, Icon};
 
+/// "Zmień nazwę i opis" dialog state.
+struct RenameState {
+    playlist_id: String,
+    name: String,
+    description: String,
+}
+
 /// What our own Connect device is doing (see `src/audio.rs`).
 #[derive(Clone, PartialEq, Eq)]
 enum LocalAudio {
@@ -74,6 +81,10 @@ pub struct Rustify {
     local_audio: Option<LocalAudio>,
     /// Line to the audio thread (bitrate, normalisation).
     audio: crate::audio::Handle,
+    /// When the window size was last written to `config.json`.
+    window_saved_at: Instant,
+    /// Open rename dialog, if any.
+    rename: Option<RenameState>,
     /// Live search: query we last asked for, and when the user stopped typing.
     search_last_typed: Option<Instant>,
     search_pending: String,
@@ -126,6 +137,8 @@ impl Rustify {
             focus_search: false,
             local_audio: None,
             audio: crate::audio::Handle::default(),
+            window_saved_at: Instant::now(),
+            rename: None,
             search_last_typed: None,
             search_pending: String::new(),
             settings_client_id: config.client_id().unwrap_or_default(),
@@ -152,7 +165,48 @@ impl Rustify {
             }
         }
 
+        // Spotify opens where you left off; so do we.
+        if !demo_mode {
+            if let Some(key) = app.config.last_view.clone() {
+                app.nav.start_at(View::from_key(&key));
+            }
+        }
+
         app
+    }
+
+    /// Remember the current screen in `config.json` (cheap, only on navigation).
+    fn remember_view(&mut self) {
+        if self.demo {
+            return;
+        }
+        let key = self.nav.current().key();
+        if self.config.last_view.as_deref() != Some(key.as_str()) {
+            self.config.last_view = Some(key);
+            self.config.save();
+        }
+    }
+
+    /// Keep the window size across restarts, at most every two seconds.
+    fn remember_window(&mut self, ctx: &egui::Context) {
+        let Some(rect) = ctx.input(|input| input.viewport().inner_rect) else {
+            return;
+        };
+        let size = [rect.width(), rect.height()];
+        if size[0] < 320.0 || size[1] < 240.0 {
+            return;
+        }
+        let changed = match self.config.window {
+            Some(saved) => (saved[0] - size[0]).abs() > 8.0 || (saved[1] - size[1]).abs() > 8.0,
+            None => true,
+        };
+        if !changed || (self.config.window.is_some() && self.window_saved_at.elapsed() < Duration::from_secs(2))
+        {
+            return;
+        }
+        self.config.window = Some(size);
+        self.window_saved_at = Instant::now();
+        self.config.save();
     }
 
     // ------------------------------------------------------------- lifecycle
@@ -711,6 +765,7 @@ impl Rustify {
     fn navigate(&mut self, view: View) {
         self.nav.open(view);
         self.load_current_view();
+        self.remember_view();
     }
 
     fn load_current_view(&mut self) {
@@ -1433,6 +1488,7 @@ impl Rustify {
             if widgets::icon_button(ui, Icon::Back, 30.0, back_color, "Wstecz").clicked() {
                 if self.nav.back() {
                     self.load_current_view();
+                    self.remember_view();
                 }
             }
             let forward_color = if self.nav.can_forward() {
@@ -1443,6 +1499,7 @@ impl Rustify {
             if widgets::icon_button(ui, Icon::Forward, 30.0, forward_color, "Dalej").clicked() {
                 if self.nav.forward() {
                     self.load_current_view();
+                    self.remember_view();
                 }
             }
 
@@ -2208,6 +2265,17 @@ impl Rustify {
                 }
                 _ => {}
             },
+            Some(playlist::PlaylistAction::Rename) => {
+                if let View::Playlist(id) = &view {
+                    if let Some(playlist) = self.library.playlist(id).cloned() {
+                        self.rename = Some(RenameState {
+                            playlist_id: id.clone(),
+                            name: playlist.name,
+                            description: playlist.description.clone().unwrap_or_default(),
+                        });
+                    }
+                }
+            }
             Some(playlist::PlaylistAction::MoveTrack { from, insert_at }) => {
                 if let View::Playlist(id) = &view {
                     let id = id.clone();
@@ -3018,6 +3086,130 @@ impl Rustify {
         }
     }
 
+    /// Rename / re-describe a playlist. The header updates before Spotify answers.
+    fn rename_window(&mut self, ctx: &egui::Context) {
+        let Some(state) = self.rename.take() else {
+            return;
+        };
+
+        let mut open = true;
+        let mut save = false;
+        let mut close = false;
+        let mut name = state.name.clone();
+        let mut description = state.description.clone();
+
+        egui::Window::new("Zmień nazwę i opis")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(420.0)
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new("Nazwa")
+                        .size(11.5)
+                        .strong()
+                        .color(theme::TEXT_FAINT),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut name)
+                        .desired_width(f32::INFINITY)
+                        .char_limit(100),
+                );
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new("Opis")
+                        .size(11.5)
+                        .strong()
+                        .color(theme::TEXT_FAINT),
+                );
+                ui.add(
+                    egui::TextEdit::multiline(&mut description)
+                        .desired_rows(3)
+                        .desired_width(f32::INFINITY)
+                        .char_limit(300),
+                );
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Zapisz")
+                                    .size(12.5)
+                                    .strong()
+                                    .color(Color32::BLACK),
+                            )
+                            .fill(theme::GREEN)
+                            .corner_radius(CornerRadius::same(99)),
+                        )
+                        .clicked()
+                    {
+                        save = true;
+                    }
+                    if widgets::ghost_button(ui, "Anuluj").clicked() {
+                        close = true;
+                    }
+                });
+            });
+
+        if save && !name.trim().is_empty() {
+            self.save_playlist_details(
+                &state.playlist_id,
+                name.trim(),
+                description.trim().to_string(),
+            );
+        } else if !save && !close && open {
+            // Still editing: put the state back.
+            self.rename = Some(RenameState {
+                name,
+                description,
+                ..state
+            });
+        } else if save && name.trim().is_empty() {
+            self.toast("Nazwa playlisty nie może być pusta.", true);
+            self.rename = Some(RenameState {
+                name,
+                description,
+                ..state
+            });
+        }
+    }
+
+    fn save_playlist_details(&mut self, playlist_id: &str, name: &str, description: String) {
+        let description = if description.is_empty() {
+            None
+        } else {
+            Some(description)
+        };
+
+        if let Some(playlist) = self.library.playlist_mut(playlist_id) {
+            playlist.name = name.to_string();
+            playlist.description = description.clone();
+        }
+        if let Some(summary) = self.library.summary_mut(playlist_id) {
+            summary.name = name.to_string();
+        }
+
+        if self.demo {
+            self.toast("Zmieniono nazwę playlisty (tryb demo).", false);
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        let id = playlist_id.to_string();
+        let new_name = name.to_string();
+        self.net.spawn(move |_| {
+            match spotify.playlist_set_details(
+                &id,
+                Some(&new_name),
+                description.as_deref(),
+            ) {
+                Ok(()) => Some(Event::Done(format!("Zapisano „{new_name}”"))),
+                Err(error) => Some(Event::Error(error.to_string())),
+            }
+        });
+    }
+
     fn devices_window(&mut self, ctx: &egui::Context) {
         if !self.show_devices {
             return;
@@ -3171,6 +3363,7 @@ fn paint_header_gradient(ui: &mut egui::Ui, color: Color32) {
 impl eframe::App for Rustify {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.remember_window(&ctx);
         self.handle_events();
         self.maybe_poll_playback();
 
@@ -3258,6 +3451,7 @@ impl eframe::App for Rustify {
         }
 
         self.settings_window(&ctx);
+        self.rename_window(&ctx);
         self.devices_window(&ctx);
         self.toasts(&ctx);
 

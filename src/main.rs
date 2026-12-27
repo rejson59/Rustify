@@ -23,9 +23,13 @@ fn main() -> eframe::Result<()> {
         .iter()
         .any(|argument| argument == "--demo" || argument == "-d");
 
+    // Remember the window size between runs (defaults on first start).
+    let saved = config::Config::load().window.unwrap_or([1280.0, 820.0]);
+    let size = [saved[0].max(980.0), saved[1].max(620.0)];
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 820.0])
+            .with_inner_size(size)
             .with_min_inner_size([980.0, 620.0])
             .with_title("Rustify")
             .with_app_id("rustify"),

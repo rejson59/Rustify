@@ -113,6 +113,12 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
                 action = Some(PlaylistAction::PlayRandom);
                 ui.close();
             }
+            if data.editable {
+                if ui.button("Zmień nazwę i opis").clicked() {
+                    action = Some(PlaylistAction::Rename);
+                    ui.close();
+                }
+            }
             ui.separator();
             if ui.button("Kopiuj link do playlisty").clicked() {
                 ui.ctx().copy_text(uri);

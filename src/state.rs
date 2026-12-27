@@ -27,6 +27,38 @@ impl View {
     pub fn is_playlist(&self, id: &str) -> bool {
         matches!(self, View::Playlist(current) if current == id)
     }
+
+    /// Stable string used to remember the last screen in `config.json`.
+    pub fn key(&self) -> String {
+        match self {
+            View::Home => "home".to_string(),
+            View::Search => "search".to_string(),
+            View::Library => "library".to_string(),
+            View::Liked => "liked".to_string(),
+            View::Profile => "profile".to_string(),
+            View::Playlist(id) => format!("playlist:{id}"),
+            View::Album(id) => format!("album:{id}"),
+            View::Artist(id) => format!("artist:{id}"),
+            View::Show(id) => format!("show:{id}"),
+        }
+    }
+
+    /// Inverse of [`View::key`]; unknown values fall back to Home.
+    pub fn from_key(key: &str) -> View {
+        match key.split_once(':') {
+            Some(("playlist", id)) if !id.is_empty() => View::Playlist(id.to_string()),
+            Some(("album", id)) if !id.is_empty() => View::Album(id.to_string()),
+            Some(("artist", id)) if !id.is_empty() => View::Artist(id.to_string()),
+            Some(("show", id)) if !id.is_empty() => View::Show(id.to_string()),
+            _ => match key {
+                "search" => View::Search,
+                "library" => View::Library,
+                "liked" => View::Liked,
+                "profile" => View::Profile,
+                _ => View::Home,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -45,6 +77,12 @@ impl Default for Nav {
 }
 
 impl Nav {
+    /// Start history at `view` (used to restore the last screen).
+    pub fn start_at(&mut self, view: View) {
+        self.stack = vec![view];
+        self.index = 0;
+    }
+
     pub fn current(&self) -> View {
         self.stack.get(self.index).cloned().unwrap_or(View::Home)
     }

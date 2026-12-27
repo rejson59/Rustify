@@ -65,9 +65,13 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
   „Przeglądaj wszystko” i wyszukiwaniem w trakcie pisania (350 ms debounce).
 - **Podcasty** — czwarty filtr biblioteki, strona podcastu z odcinkami (data, czas, opis) i graniem
   odcinka.
+- **Profil** — klik w awatar otwiera menu (Profil / Ustawienia / Wyloguj), a strona profilu
+  pokazuje plan, liczbę obserwujących i publiczne playlisty.
+- **Pamięta, gdzie skończyłeś** — rozmiar okna i ostatni ekran zapisują się w `config.json`.
 - **Edycja playlist** — „Dodaj do playlisty” z menu każdego wiersza (utwór z albumu, artysty
   albo wyników szukania), „Usuń z playlisty” i przeciąganie wierszy, żeby zmienić kolejność
-  (prawdziwe `POST` / `DELETE` / `PUT /playlists/{id}/tracks`, z optymistycznym UI).
+  (prawdziwe `POST` / `DELETE` / `PUT /playlists/{id}/tracks`, z optymistycznym UI), plus
+  zmiana nazwy i opisu playlisty (`PUT /playlists/{id}`).
 - **Biblioteka** — sortowanie (ostatnio dodane / alfabetycznie / twórca), tworzenie playlisty
   z „＋”, obserwowanie artystów i zapisywanie albumów jednym kliknięciem (prawdziwe
   `PUT /me/following`, `PUT /me/albums`).
@@ -95,11 +99,11 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 - [x] Odtwarzanie **w samym Rustify** (wbudowany `librespot` → Rustify jako urządzenie Connect,
       bez otwierania oficjalnej aplikacji)
 - [x] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
-- [ ] Zmiana nazwy i opisu playlisty z UI (`PUT /playlists/{id}` jest już w kliencie)
-- [ ] Profil użytkownika jako widok, teksty piosenek, canvas
+- [x] Zmiana nazwy i opisu playlisty z UI (`PUT /playlists/{id}`)
+- [ ] Teksty piosenek, canvas
 - [ ] Tryb offline (pobieranie utworów na dysk)
 - [ ] Pełne animacje i przesuwane panele (egui rysuje „twardo”)
-- [ ] Pamiętanie rozmiaru okna i ostatniego widoku
+- [x] Pamiętanie rozmiaru okna i ostatniego widoku
 - [ ] Wersje w Releases (instalator Windows, AppImage, `.tar.gz`)
 
 ## Szybki start

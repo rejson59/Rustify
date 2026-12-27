@@ -36,6 +36,12 @@ pub struct Config {
     /// Gapless playback.
     #[serde(default = "default_true")]
     pub gapless: bool,
+    /// Last window size (the client remembers it, like Spotify does).
+    #[serde(default)]
+    pub window: Option<[f32; 2]>,
+    /// Last screen, encoded by `View::key` ("home", "playlist:…", …).
+    #[serde(default)]
+    pub last_view: Option<String>,
 }
 
 fn default_bitrate() -> u16 {
@@ -65,6 +71,8 @@ impl Default for Config {
             bitrate: 160,
             normalise: true,
             gapless: true,
+            window: None,
+            last_view: None,
         }
     }
 }
