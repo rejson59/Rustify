@@ -392,8 +392,9 @@ pub fn parse_flac(data: &[u8]) -> Option<Tags> {
         let header = data[offset];
         let last = header & 0x80 != 0;
         let block_type = header & 0x7f;
-        let length =
-            ((data[offset + 1] as usize) << 16) | ((data[offset + 2] as usize) << 8) | data[offset + 3] as usize;
+        let length = ((data[offset + 1] as usize) << 16)
+            | ((data[offset + 2] as usize) << 8)
+            | data[offset + 3] as usize;
         let start = offset + 4;
         let end = start.saturating_add(length).min(data.len());
         if start >= end {
@@ -676,7 +677,11 @@ mod tests {
 
     #[test]
     fn reads_flac_vorbis_comments() {
-        let comments = vorbis_comment(&[("TITLE", "Noc"), ("ARTIST", "Mira Vale"), ("ALBUM", "Miasto")]);
+        let comments = vorbis_comment(&[
+            ("TITLE", "Noc"),
+            ("ARTIST", "Mira Vale"),
+            ("ALBUM", "Miasto"),
+        ]);
         let mut data = b"fLaC".to_vec();
         data.extend_from_slice(&flac_block(4, &comments, true));
 
