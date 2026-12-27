@@ -220,7 +220,7 @@ impl Picture {
 }
 
 /// Read the tags we care about: ID3v2 for mp3, Vorbis comments for flac and
-/// ogg/opus. Everything else falls back to the file name.
+/// ogg/opus, MP4 atoms for m4a. Everything else falls back to the file name.
 pub fn read_tags(path: &Path) -> Option<Tags> {
     let extension = path
         .extension()
@@ -232,6 +232,7 @@ pub fn read_tags(path: &Path) -> Option<Tags> {
         "mp3" => parse_id3(&data)?,
         "flac" => parse_flac(&data)?,
         "ogg" | "oga" | "opus" => parse_ogg(&data)?,
+        "m4a" => parse_mp4(&data)?,
         _ => return None,
     };
     if tags.title.is_none() && tags.artist.is_none() && tags.album.is_none() {
@@ -540,6 +541,102 @@ fn ogg_packets(data: &[u8]) -> Option<Vec<Vec<u8>>> {
     }
 
     (!packets.is_empty()).then_some(packets)
+}
+
+/// MP4 / M4A: `moov.udta.meta.ilst` holds the tags and the cover.
+pub fn parse_mp4(data: &[u8]) -> Option<Tags> {
+    let moov = find_box(data, b"moov")?;
+    let udta = find_box(moov, b"udta")?;
+    let meta = find_box(udta, b"meta")?;
+    // `meta` is a full box: skip version + flags.
+    let ilst = find_box(meta.get(4..)?, b"ilst")?;
+
+    let mut tags = Tags::default();
+    for (kind, payload) in boxes(ilst) {
+        let Some((data_type, value)) = first_data(payload) else {
+            continue;
+        };
+        match &kind {
+            b"\xA9nam" => tags.title = text_value(value).or(tags.title),
+            b"\xA9ART" => tags.artist = text_value(value).or(tags.artist),
+            b"\xA9alb" => tags.album = text_value(value).or(tags.album),
+            b"covr" => {
+                if tags.picture.is_none() {
+                    // 13 = JPEG, 14 = PNG.
+                    let mime = if data_type == 14 {
+                        "image/png"
+                    } else {
+                        "image/jpeg"
+                    };
+                    tags.picture = build_picture(mime.to_string(), value);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    Some(tags)
+}
+
+/// Every child box of a container as `(4-byte type, payload)`.
+fn boxes(data: &[u8]) -> Vec<([u8; 4], &[u8])> {
+    let mut found = Vec::new();
+    let mut offset = 0;
+    while offset + 8 <= data.len() {
+        let size = u32::from_be_bytes([
+            data[offset],
+            data[offset + 1],
+            data[offset + 2],
+            data[offset + 3],
+        ]) as usize;
+        let mut kind = [0u8; 4];
+        kind.copy_from_slice(&data[offset + 4..offset + 8]);
+        // A size of 0 means "until the end of the file"; 1 means 64-bit size.
+        let end = match size {
+            0 => data.len(),
+            1 => {
+                let Some(large) = data.get(offset + 8..offset + 16) else {
+                    break;
+                };
+                let size = u64::from_be_bytes([
+                    large[0], large[1], large[2], large[3], large[4], large[5], large[6], large[7],
+                ]) as usize;
+                (offset + size).min(data.len())
+            }
+            size => (offset + size).min(data.len()),
+        };
+        let header = if size == 1 { 16 } else { 8 };
+        if end <= offset + header {
+            break;
+        }
+        found.push((kind, &data[offset + header..end]));
+        offset = end;
+    }
+    found
+}
+
+fn find_box<'a>(data: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
+    boxes(data)
+        .into_iter()
+        .find(|(candidate, _)| candidate == kind)
+        .map(|(_, payload)| payload)
+}
+
+/// The first `data` child: `(type, bytes)` — type 1 = text, 13 = JPEG, 14 = PNG.
+fn first_data(item: &[u8]) -> Option<(u32, &[u8])> {
+    let (_, payload) = boxes(item)
+        .into_iter()
+        .find(|(kind, _)| kind == b"data")?;
+    let header = payload.get(..8)?;
+    // The data type lives in the low 24 bits of the version/flags word.
+    let data_type =
+        ((header[1] as u32) << 16) | ((header[2] as u32) << 8) | header[3] as u32;
+    payload.get(8..).map(|value| (data_type, value))
+}
+
+fn text_value(value: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(value).trim().to_string();
+    (!text.is_empty()).then_some(text)
 }
 
 /// `METADATA_BLOCK_PICTURE` is a base64 FLAC `PICTURE` block.
@@ -853,6 +950,48 @@ mod tests {
         let decoded = decode_block_picture(&encoded).expect("picture");
         assert_eq!(decoded.mime, "image/jpeg");
         assert_eq!(decoded.data.len(), 4);
+    }
+
+    fn mp4_box(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut block = ((payload.len() + 8) as u32).to_be_bytes().to_vec();
+        block.extend_from_slice(kind);
+        block.extend_from_slice(payload);
+        block
+    }
+
+    fn mp4_item(kind: &[u8; 4], data_type: u32, value: &[u8]) -> Vec<u8> {
+        let mut header = vec![0u8];
+        header.extend_from_slice(&data_type.to_be_bytes()[1..]);
+        header.extend_from_slice(&[0u8; 4]); // locale
+        let mut data = header;
+        data.extend_from_slice(value);
+        mp4_box(kind, &mp4_box(b"data", &data))
+    }
+
+    #[test]
+    fn reads_m4a_tags_and_cover() {
+        let mut ilst = mp4_item(b"\xA9nam", 1, "Miasto".as_bytes());
+        ilst.extend_from_slice(&mp4_item(b"\xA9ART", 1, "Beton".as_bytes()));
+        ilst.extend_from_slice(&mp4_item(b"\xA9alb", 1, "Blok".as_bytes()));
+        ilst.extend_from_slice(&mp4_item(b"covr", 13, &[0xff, 0xd8, 0xff, 0xe0]));
+
+        let mut meta = vec![0u8; 4]; // version + flags
+        meta.extend_from_slice(&mp4_box(b"ilst", &ilst));
+
+        let mut udta = mp4_box(b"meta", &meta);
+        let mut moov = Vec::new();
+        moov.append(&mut udta);
+
+        let mut data = mp4_box(b"ftyp", b"M4A ");
+        data.extend_from_slice(&mp4_box(b"moov", &moov));
+
+        let tags = parse_mp4(&data).expect("m4a tags");
+        assert_eq!(tags.title.as_deref(), Some("Miasto"));
+        assert_eq!(tags.artist.as_deref(), Some("Beton"));
+        assert_eq!(tags.album.as_deref(), Some("Blok"));
+        let picture = tags.picture.expect("cover");
+        assert_eq!(picture.mime, "image/jpeg");
+        assert_eq!(picture.data.len(), 4);
     }
 
     #[test]
