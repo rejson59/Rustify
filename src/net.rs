@@ -24,6 +24,9 @@ pub enum Event {
     Playlist(Box<Playlist>),
     LikedSongs(Vec<Track>),
     Recent(Vec<Track>),
+    /// The user's most played tracks / artists ("Twoje top …").
+    TopTracks(Vec<Track>),
+    TopArtists(Vec<Artist>),
     Search(String, SearchResults),
     Album(Box<Album>),
     Artist(Box<Artist>),

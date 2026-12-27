@@ -321,6 +321,18 @@ impl Rustify {
         });
 
         let job = spotify.clone();
+        self.net.spawn(move |_| match job.top_artists(8) {
+            Ok(artists) => Some(Event::TopArtists(artists)),
+            Err(_) => None,
+        });
+
+        let job = spotify.clone();
+        self.net.spawn(move |_| match job.top_tracks(10) {
+            Ok(tracks) => Some(Event::TopTracks(tracks)),
+            Err(_) => None,
+        });
+
+        let job = spotify.clone();
         self.net.spawn(move |_| match job.saved_episode_ids() {
             Ok(ids) => Some(Event::SavedEpisodes(ids)),
             Err(_) => None,
@@ -415,6 +427,8 @@ impl Rustify {
             }
         }
         self.home.recent = demo::recently_played();
+        self.home.top_tracks = demo::recently_played().into_iter().take(5).collect();
+        self.home.top_artists = demo::artists().into_iter().take(4).collect();
         self.home.new_releases = demo::saved_albums();
         self.home.loaded = true;
         self.devices = demo::devices();
@@ -625,6 +639,8 @@ impl Rustify {
                     self.library.shows = shows;
                     self.library.loading_shows = false;
                 }
+                Event::TopTracks(tracks) => self.home.top_tracks = tracks,
+                Event::TopArtists(artists) => self.home.top_artists = artists,
                 Event::SavedEpisodes(ids) => {
                     self.library.saved_episode_ids = ids.into_iter().collect();
                 }
@@ -2214,6 +2230,10 @@ impl Rustify {
                                     .unwrap_or(0),
                                 loading: self.library.loading_playlists,
                                 demo: self.demo,
+                                top_tracks: &self.home.top_tracks,
+                                top_artists: &self.home.top_artists,
+                                liked: &liked,
+                                playlists: &my_playlists,
                             },
                         );
                     }
@@ -2634,6 +2654,13 @@ impl Rustify {
             Some(home::HomeAction::PlayLiked) => self.play_liked(),
             Some(home::HomeAction::PlayRecent(track)) => self.play_track(*track),
             Some(home::HomeAction::OpenAlbum(id)) => self.open_album(id),
+            Some(home::HomeAction::PlayTrack(track)) => self.play_track(*track),
+            Some(home::HomeAction::ToggleLike(track)) => self.toggle_like_track(&track),
+            Some(home::HomeAction::AddToQueue(track)) => self.add_to_queue(&track),
+            Some(home::HomeAction::OpenArtist(id)) => self.open_artist(id),
+            Some(home::HomeAction::AddToPlaylist(track, playlist_id)) => {
+                self.add_track_to_playlist(&playlist_id, &track)
+            }
             None => {}
         }
 

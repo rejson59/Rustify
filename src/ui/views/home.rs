@@ -2,9 +2,11 @@
 
 use eframe::egui::{self, RichText};
 
-use crate::spotify::models::{Album, Playlist, Track};
+use std::collections::HashSet;
+
+use crate::spotify::models::{Album, Artist, Playlist, Track};
 use crate::ui::theme;
-use crate::ui::widgets::{self, Icon};
+use crate::ui::widgets::{self, Icon, TrackAction, TrackTable};
 
 pub struct HomeData<'a> {
     pub name: String,
@@ -14,6 +16,13 @@ pub struct HomeData<'a> {
     pub liked_count: usize,
     pub loading: bool,
     pub demo: bool,
+    /// `/me/top/tracks` — "Twoje top utwory".
+    pub top_tracks: &'a [Track],
+    /// `/me/top/artists` — "Twoje top artystki i artyści".
+    pub top_artists: &'a [Artist],
+    pub liked: &'a HashSet<String>,
+    /// Playlists the user may add a track to: `(id, name)`.
+    pub playlists: &'a [(String, String)],
 }
 
 pub enum HomeAction {
@@ -23,6 +32,11 @@ pub enum HomeAction {
     PlayPlaylist(String),
     PlayLiked,
     PlayRecent(Box<Track>),
+    PlayTrack(Box<Track>),
+    ToggleLike(Box<Track>),
+    AddToQueue(Box<Track>),
+    OpenArtist(String),
+    AddToPlaylist(Box<Track>, String),
 }
 
 pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
@@ -82,6 +96,76 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
     }
 
     ui.add_space(20.0);
+
+    // --- "Twoje top utwory" (what you actually play most) ------------------
+    if !data.top_tracks.is_empty() {
+        widgets::section_header(ui, "Twoje top utwory", Some("ostatnie 4 tygodnie"));
+        ui.add_space(6.0);
+
+        let table = TrackTable::new(None, false, data.liked)
+            .with_playlists(data.playlists)
+            .dense(true);
+        let shown: Vec<Track> = data.top_tracks.iter().take(5).cloned().collect();
+        if let Some(track_action) = widgets::track_table(ui, &shown, &table) {
+            let pick = |index: usize| shown.get(index).cloned();
+            action = match track_action {
+                TrackAction::Play(index) => pick(index).map(|track| HomeAction::PlayTrack(Box::new(track))),
+                TrackAction::ToggleLike(index) => {
+                    pick(index).map(|track| HomeAction::ToggleLike(Box::new(track)))
+                }
+                TrackAction::AddToQueue(index) => {
+                    pick(index).map(|track| HomeAction::AddToQueue(Box::new(track)))
+                }
+                TrackAction::OpenAlbum(index) => pick(index).map(|track| {
+                    HomeAction::OpenAlbum(
+                        track
+                            .album
+                            .as_ref()
+                            .and_then(|album| album.id.clone())
+                            .unwrap_or_default(),
+                    )
+                }),
+                TrackAction::OpenArtist(index) => pick(index).map(|track| {
+                    HomeAction::OpenArtist(
+                        track
+                            .artists
+                            .first()
+                            .and_then(|artist| artist.id.clone())
+                            .unwrap_or_default(),
+                    )
+                }),
+                TrackAction::AddToPlaylist(index, playlist_id) => pick(index)
+                    .map(|track| HomeAction::AddToPlaylist(Box::new(track), playlist_id)),
+                TrackAction::RemoveFromPlaylist(_) | TrackAction::MoveTrack { .. } => None,
+            };
+        }
+        ui.add_space(24.0);
+    }
+
+    // --- "Twoje top artystki i artyści" ------------------------------------
+    if !data.top_artists.is_empty() {
+        widgets::section_header(ui, "Twoje top artystki i artyści", None);
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+            for artist in data.top_artists.iter().take(6) {
+                let card = widgets::artist_card(
+                    ui,
+                    &artist.name,
+                    "Artysta",
+                    artist.art().as_deref(),
+                    &artist.name,
+                    156.0,
+                );
+                if card.clicked {
+                    if let Some(id) = &artist.id {
+                        action = Some(HomeAction::OpenArtist(id.clone()));
+                    }
+                }
+            }
+        });
+        ui.add_space(24.0);
+    }
 
     // --- playlist cards ---------------------------------------------------
     if data.playlists.is_empty() && data.loading {

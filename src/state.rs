@@ -474,6 +474,9 @@ pub struct Search {
 #[derive(Default)]
 pub struct Home {
     pub recent: Vec<Track>,
+    /// `/me/top/tracks` and `/me/top/artists`, filled once a session.
+    pub top_tracks: Vec<Track>,
+    pub top_artists: Vec<Artist>,
     pub new_releases: Vec<Album>,
     pub loaded: bool,
 }

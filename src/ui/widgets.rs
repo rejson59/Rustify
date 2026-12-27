@@ -864,6 +864,60 @@ pub struct CardResponse {
     pub play: bool,
 }
 
+/// A circular "artist" card, like Spotify's artist shelves.
+pub fn artist_card(
+    ui: &mut Ui,
+    title: &str,
+    subtitle: &str,
+    art: Option<&str>,
+    seed: &str,
+    width: f32,
+) -> CardResponse {
+    let art_size = width - 24.0;
+    let height = art_size + 24.0 + 44.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    let hovered = response.hovered();
+    let t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("card-hover"), hovered, 0.14);
+
+    ui.painter().rect_filled(
+        rect,
+        CornerRadius::same(8),
+        theme::mix(theme::SURFACE, theme::SURFACE_2, t),
+    );
+
+    let art_rect = Rect::from_center_size(
+        Pos2::new(rect.center().x, rect.top() + 12.0 + art_size / 2.0),
+        Vec2::splat(art_size),
+    );
+    paint_cover(ui.painter(), art_rect, art, seed, art_size / 2.0, Some(ui));
+
+    paint_text(
+        ui.painter(),
+        Pos2::new(rect.center().x, art_rect.bottom() + 20.0),
+        Align2::CENTER_CENTER,
+        title,
+        theme::font(14.0),
+        theme::TEXT,
+        art_size,
+    );
+    paint_text(
+        ui.painter(),
+        Pos2::new(rect.center().x, art_rect.bottom() + 38.0),
+        Align2::CENTER_CENTER,
+        subtitle,
+        theme::font(11.5),
+        theme::TEXT_MUTED,
+        art_size,
+    );
+
+    CardResponse {
+        clicked: response.clicked(),
+        play: false,
+    }
+}
+
 pub fn card(
     ui: &mut Ui,
     title: &str,
@@ -1010,6 +1064,12 @@ impl<'a> TrackTable<'a> {
     /// The playlist on screen belongs to the user: allow removing tracks.
     pub fn own_playlist(mut self, own: bool) -> Self {
         self.own_playlist = own;
+        self
+    }
+
+    /// Compact rows (44 px instead of 52 px).
+    pub fn dense(mut self, dense: bool) -> Self {
+        self.dense = dense;
         self
     }
 

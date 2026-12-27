@@ -237,6 +237,22 @@ impl Spotify {
         ))
     }
 
+    /// `/me/top/tracks` — the user's most played tracks (last ~4 weeks).
+    pub fn top_tracks(&self, limit: u8) -> ApiResult<Vec<Track>> {
+        let top: TopTracks = self.get(&format!(
+            "/me/top/tracks?limit={limit}&time_range=short_term"
+        ))?;
+        Ok(top.tracks)
+    }
+
+    /// `/me/top/artists` — the user's most played artists (last ~4 weeks).
+    pub fn top_artists(&self, limit: u8) -> ApiResult<Vec<Artist>> {
+        let page: Page<Artist> = self.get(&format!(
+            "/me/top/artists?limit={limit}&time_range=short_term"
+        ))?;
+        Ok(page.items)
+    }
+
     pub fn new_releases(&self) -> ApiResult<Vec<Album>> {
         let releases: NewReleases = self.get("/browse/new-releases?limit=20")?;
         Ok(releases.albums.items)
