@@ -84,9 +84,7 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
         PlaylistSort::Album => {
             visible.sort_by_cached_key(|index| all[*index].album_name().to_lowercase())
         }
-        PlaylistSort::Added => {
-            visible.sort_by(|a, b| added_all[*b].cmp(&added_all[*a]))
-        }
+        PlaylistSort::Added => visible.sort_by(|a, b| added_all[*b].cmp(&added_all[*a])),
     }
     let filtered = needle.is_empty() && data.sort == PlaylistSort::Custom;
     let tracks: Vec<_> = visible.iter().map(|index| all[*index].clone()).collect();

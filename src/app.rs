@@ -2615,7 +2615,7 @@ impl Rustify {
                                     playlists: &my_playlists,
                                     editable: false,
                                     filter: &mut self.playlist_filter,
-                                sort: self.playlist_sort,
+                                    sort: self.playlist_sort,
                                 },
                             );
                         } else {
@@ -2641,7 +2641,7 @@ impl Rustify {
                                         playlists: &my_playlists,
                                         editable: editable,
                                         filter: &mut self.playlist_filter,
-                                sort: self.playlist_sort,
+                                        sort: self.playlist_sort,
                                     },
                                 );
                             }
