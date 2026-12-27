@@ -508,6 +508,8 @@ pub struct SearchResults {
     #[serde(default)]
     pub tracks: Option<Page<Track>>,
     #[serde(default)]
+    pub playlists: Option<Page<Playlist>>,
+    #[serde(default)]
     pub albums: Option<Page<Album>>,
     #[serde(default)]
     pub artists: Option<Page<Artist>>,

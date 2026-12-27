@@ -519,6 +519,11 @@ pub fn search(query: &str) -> SearchResults {
         }
     }
 
+    let matched_playlists: Vec<Playlist> = playlists()
+        .into_iter()
+        .filter(|playlist| matches(&playlist.name))
+        .collect();
+
     // Browsing a category ("Jazz", "Chill"…) has no literal match in the demo
     // catalog, so fall back to the whole catalog instead of an empty screen.
     let (tracks, albums, artists) = if tracks.is_empty() && albums.is_empty() && artists.is_empty()
@@ -546,6 +551,11 @@ pub fn search(query: &str) -> SearchResults {
         tracks: Some(Page {
             total: Some(tracks.len() as u32),
             items: tracks,
+            next: None,
+        }),
+        playlists: Some(Page {
+            total: Some(matched_playlists.len() as u32),
+            items: matched_playlists,
             next: None,
         }),
         albums: Some(Page {

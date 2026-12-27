@@ -2464,6 +2464,7 @@ impl Rustify {
             Some(search::SearchAction::OpenAlbum(id)) => self.open_album(id),
             Some(search::SearchAction::OpenArtist(id)) => self.open_artist(id),
             Some(search::SearchAction::OpenShow(id)) => self.open_show(id),
+            Some(search::SearchAction::OpenPlaylist(id)) => self.navigate(View::Playlist(id)),
             Some(search::SearchAction::AddToPlaylist(track, playlist_id)) => {
                 self.add_track_to_playlist(&playlist_id, &track)
             }

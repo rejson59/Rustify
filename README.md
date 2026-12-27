@@ -63,7 +63,7 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
   dodania; klik w wiersz gra od tego miejsca, serce polubia utwór bez wychodzenia z widoku.
 - **Album i artysta** — pełne widoki z gradientem w kolorze okładki, popularnymi utworami,
   dyskografią i sekcją „O artyście”.
-- **Szukanie** — utwory, albumy, artyści i podcasty, z filtrami, „Najtrafniejsze”, kafelkami
+- **Szukanie** — utwory, playlisty, albumy, artyści i podcasty, z filtrami, „Najtrafniejsze”, kafelkami
   „Przeglądaj wszystko” i wyszukiwaniem w trakcie pisania (350 ms debounce).
 - **Podcasty** — czwarty filtr biblioteki, strona podcastu z odcinkami (data, czas, opis) i graniem
   odcinka.
@@ -80,6 +80,7 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 - **Kolejka** — prawy panel pokazuje, co leci dalej; „Dodaj do kolejki” z każdego wiersza.
 - **Pełny widok „Teraz odtwarzane”** — klik w okładkę w prawym panelu otwiera pełnoekranowy
   widok z dużą okładką, postępem i sterowaniem (Esc zamyka), jak w oryginale.
+- **Szukanie playlist** — wyniki z `/search` zawierają playlisty (osobny filtr „Playlisty”).
 - **Szukanie w bibliotece** — pole nad listą filtruje playlisty, albumy, artystów i podcasty.
 - **Pomoc ze skrótami** — Ctrl+/ albo F1 (i pozycja w menu awatara) pokazuje listę skrótów.
 - **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność,

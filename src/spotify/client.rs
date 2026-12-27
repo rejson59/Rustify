@@ -232,7 +232,7 @@ impl Spotify {
 
     pub fn search(&self, query: &str) -> ApiResult<SearchResults> {
         self.get(&format!(
-            "/search?q={}&type=track,album,artist,show&limit=24",
+            "/search?q={}&type=track,album,artist,playlist,show&limit=24",
             auth::encode(query)
         ))
     }

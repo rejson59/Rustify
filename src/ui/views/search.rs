@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use eframe::egui::{self, CornerRadius, Margin, RichText};
 
-use crate::spotify::models::{Album, Artist, SearchResults, Show, Track};
+use crate::spotify::models::{Album, Artist, Playlist, SearchResults, Show, Track};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, TrackAction, TrackTable};
 
@@ -12,6 +12,7 @@ use crate::ui::widgets::{self, Icon, TrackAction, TrackTable};
 pub enum Filter {
     All,
     Tracks,
+    Playlists,
     Albums,
     Artists,
     Podcasts,
@@ -39,6 +40,7 @@ pub enum SearchAction {
     OpenAlbum(String),
     OpenArtist(String),
     OpenShow(String),
+    OpenPlaylist(String),
     AddToPlaylist(Box<Track>, String),
 }
 
@@ -111,6 +113,7 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         for (filter, label) in [
             (Filter::All, "Wszystko"),
             (Filter::Tracks, "Utwory"),
+            (Filter::Playlists, "Playlisty"),
             (Filter::Albums, "Albumy"),
             (Filter::Artists, "Artyści"),
             (Filter::Podcasts, "Podcasty i programy"),
@@ -133,6 +136,7 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
     };
 
     if results.tracks.is_none()
+        && results.playlists.is_none()
         && results.albums.is_none()
         && results.artists.is_none()
         && results.shows.is_none()
@@ -143,6 +147,11 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
 
     let tracks: Vec<Track> = results
         .tracks
+        .as_ref()
+        .map(|page| page.items.clone())
+        .unwrap_or_default();
+    let playlists: Vec<Playlist> = results
+        .playlists
         .as_ref()
         .map(|page| page.items.clone())
         .unwrap_or_default();
@@ -276,6 +285,28 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         ui.add_space(20.0);
     }
 
+    if matches!(state.filter, Filter::All | Filter::Playlists) && !playlists.is_empty() {
+        widgets::section_header(ui, "Playlisty", None);
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+            for playlist in playlists.iter().take(12) {
+                let card = widgets::card(
+                    ui,
+                    &playlist.name,
+                    &format!("Playlista • {}", playlist.owner.name()),
+                    playlist.art().as_deref(),
+                    &playlist.name,
+                    168.0,
+                );
+                if card.clicked || card.play {
+                    action = Some(SearchAction::OpenPlaylist(playlist.id.clone()));
+                }
+            }
+        });
+        ui.add_space(20.0);
+    }
+
     if matches!(state.filter, Filter::All | Filter::Albums) && !albums.is_empty() {
         widgets::section_header(ui, "Albumy", None);
         ui.add_space(6.0);
@@ -347,7 +378,12 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         ui.add_space(20.0);
     }
 
-    if tracks.is_empty() && albums.is_empty() && artists.is_empty() && shows.is_empty() {
+    if tracks.is_empty()
+        && playlists.is_empty()
+        && albums.is_empty()
+        && artists.is_empty()
+        && shows.is_empty()
+    {
         widgets::empty_state(
             ui,
             Icon::Search,
