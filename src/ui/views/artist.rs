@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use eframe::egui::{self, RichText};
 
 use crate::spotify::models::{Album, Artist, Track};
+use crate::state::{DiscographySort, DiscographyTab};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Hero, Icon, TrackAction, TrackTable};
 
@@ -18,6 +19,9 @@ pub struct ArtistData<'a> {
     pub liked: &'a HashSet<String>,
     /// Playlists the user may add a track to: `(id, name)`.
     pub playlists: &'a [(String, String)],
+    /// "Albumy / Single i EP-ki / Kompilacje" filter.
+    pub tab: DiscographyTab,
+    pub sort: DiscographySort,
 }
 
 pub enum ArtistAction {
@@ -28,6 +32,8 @@ pub enum ArtistAction {
     OpenAlbum(String),
     ToggleFollow(String),
     AddToPlaylist(usize, String),
+    SetTab(DiscographyTab),
+    SetSort(DiscographySort),
 }
 
 pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
@@ -172,11 +178,60 @@ pub fn show(ui: &mut egui::Ui, data: ArtistData<'_>) -> Option<ArtistAction> {
     if !data.albums.is_empty() {
         ui.add_space(24.0);
         widgets::section_header(ui, "Dyskografia", None);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
+
+        ui.horizontal(|ui| {
+            for tab in DiscographyTab::ALL {
+                if widgets::pill(ui, tab.label(), data.tab == tab).clicked() {
+                    action = Some(ArtistAction::SetTab(tab));
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let label = format!("↕ {}", data.sort.label());
+                let sort = widgets::pill(ui, &label, data.sort != DiscographySort::Newest);
+                let _ = egui::Popup::menu(&sort).show(|ui| {
+                    for option in DiscographySort::ALL {
+                        if ui
+                            .button(if option == data.sort {
+                                format!("• {}", option.label())
+                            } else {
+                                option.label().to_string()
+                            })
+                            .clicked()
+                        {
+                            action = Some(ArtistAction::SetSort(option));
+                            ui.close();
+                        }
+                    }
+                });
+            });
+        });
+        ui.add_space(10.0);
+
+        let mut releases: Vec<&Album> = data
+            .albums
+            .iter()
+            .filter(|album| data.tab.matches(album.album_type.as_deref()))
+            .collect();
+        match data.sort {
+            DiscographySort::Newest => releases.sort_by(|a, b| b.release_date.cmp(&a.release_date)),
+            DiscographySort::Oldest => releases.sort_by(|a, b| a.release_date.cmp(&b.release_date)),
+            DiscographySort::Alphabetical => {
+                releases.sort_by_key(|album| album.name.to_lowercase())
+            }
+        }
+
+        if releases.is_empty() {
+            ui.label(
+                RichText::new("Ten artysta nie ma tu nic w tej kategorii.")
+                    .size(12.0)
+                    .color(theme::TEXT_MUTED),
+            );
+        }
 
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
-            for album in data.albums.iter().take(12) {
+            for album in releases.into_iter().take(18) {
                 let card = widgets::card(
                     ui,
                     &album.name,

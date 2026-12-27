@@ -288,6 +288,69 @@ pub enum LibraryFilter {
     Local,
 }
 
+/// Which releases the artist page shows ("Albumy" / "Single i EP-ki" / "Kompilacje").
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiscographyTab {
+    #[default]
+    All,
+    Albums,
+    Singles,
+    Compilations,
+}
+
+impl DiscographyTab {
+    pub fn label(self) -> &'static str {
+        match self {
+            DiscographyTab::All => "Wszystko",
+            DiscographyTab::Albums => "Albumy",
+            DiscographyTab::Singles => "Single i EP-ki",
+            DiscographyTab::Compilations => "Kompilacje",
+        }
+    }
+
+    pub fn matches(self, album_type: Option<&str>) -> bool {
+        let kind = album_type.unwrap_or("album").to_ascii_lowercase();
+        match self {
+            DiscographyTab::All => true,
+            DiscographyTab::Albums => kind == "album",
+            DiscographyTab::Singles => kind == "single",
+            DiscographyTab::Compilations => kind == "compilation",
+        }
+    }
+
+    pub const ALL: [DiscographyTab; 4] = [
+        DiscographyTab::All,
+        DiscographyTab::Albums,
+        DiscographyTab::Singles,
+        DiscographyTab::Compilations,
+    ];
+}
+
+/// Order of the artist's releases.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiscographySort {
+    #[default]
+    Newest,
+    Oldest,
+    Alphabetical,
+}
+
+impl DiscographySort {
+    pub fn label(self) -> &'static str {
+        match self {
+            DiscographySort::Newest => "Najnowsze",
+            DiscographySort::Oldest => "Najstarsze",
+            DiscographySort::Alphabetical => "Alfabetycznie",
+        }
+    }
+
+    pub const ALL: [DiscographySort; 3] = [
+        DiscographySort::Newest,
+        DiscographySort::Oldest,
+        DiscographySort::Alphabetical,
+    ];
+}
+
 /// How the rows of a playlist are ordered (Spotify's "Sortuj według").
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum PlaylistSort {

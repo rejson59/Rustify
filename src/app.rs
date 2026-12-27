@@ -93,6 +93,9 @@ pub struct Rustify {
     playlist_filter: String,
     /// "Sortuj według" for the playlist rows.
     playlist_sort: crate::state::PlaylistSort,
+    /// Dyskografia na stronie artysty: zakładka i kolejność.
+    discography_tab: crate::state::DiscographyTab,
+    discography_sort: crate::state::DiscographySort,
     /// Help overlay with the keyboard shortcuts.
     show_shortcuts: bool,
     /// Full-screen "now playing" takeover.
@@ -161,6 +164,8 @@ impl Rustify {
             library_query: String::new(),
             playlist_filter: String::new(),
             playlist_sort: crate::state::PlaylistSort::default(),
+            discography_tab: crate::state::DiscographyTab::default(),
+            discography_sort: crate::state::DiscographySort::default(),
             show_shortcuts: false,
             show_full_player: false,
             lyrics: crate::state::LyricsState::default(),
@@ -885,6 +890,12 @@ impl Rustify {
         if playlist_changed {
             self.playlist_filter.clear();
             self.playlist_sort = crate::state::PlaylistSort::default();
+        }
+        let artist_changed = !matches!(self.nav.current(), View::Artist(_))
+            && matches!(view, View::Artist(_));
+        if artist_changed {
+            self.discography_tab = crate::state::DiscographyTab::default();
+            self.discography_sort = crate::state::DiscographySort::default();
         }
         self.nav.open(view);
         self.load_current_view();
@@ -2773,6 +2784,8 @@ impl Rustify {
                                         playing,
                                         liked: &liked,
                                         playlists: &my_playlists,
+                                        tab: self.discography_tab,
+                                        sort: self.discography_sort,
                                     },
                                 );
                             }
@@ -2961,6 +2974,8 @@ impl Rustify {
             }
             Some(artist::ArtistAction::OpenAlbum(id)) => self.open_album(id),
             Some(artist::ArtistAction::ToggleFollow(id)) => self.toggle_follow_artist(id),
+            Some(artist::ArtistAction::SetTab(tab)) => self.discography_tab = tab,
+            Some(artist::ArtistAction::SetSort(sort)) => self.discography_sort = sort,
             Some(artist::ArtistAction::AddToPlaylist(index, playlist_id)) => {
                 if let View::Artist(id) = &view {
                     if let Some(track) = self

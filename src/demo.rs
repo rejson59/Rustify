@@ -169,7 +169,8 @@ fn album_meta(name: &str, artist_name: &str) -> Album {
         artists: vec![artist_meta(artist_name)],
         release_date: Some(year.to_string()),
         total_tracks: Some(catalog_tracks(name).len() as u32),
-        album_type: Some("album".to_string()),
+        // A few "singles" so the discography tabs have something to filter.
+        album_type: Some(if hash % 4 == 0 { "single" } else { "album" }.to_string()),
         uri: format!("spotify:album:demo-{}", slug(name)),
         tracks: None,
         label: Some("Rustify Records".to_string()),
