@@ -2233,7 +2233,7 @@ impl Rustify {
                                 top_tracks: &self.home.top_tracks,
                                 top_artists: &self.home.top_artists,
                                 liked: &liked,
-                                playlists: &my_playlists,
+                                playlist_choices: &my_playlists,
                             },
                         );
                     }

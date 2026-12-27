@@ -22,7 +22,7 @@ pub struct HomeData<'a> {
     pub top_artists: &'a [Artist],
     pub liked: &'a HashSet<String>,
     /// Playlists the user may add a track to: `(id, name)`.
-    pub playlists: &'a [(String, String)],
+    pub playlist_choices: &'a [(String, String)],
 }
 
 pub enum HomeAction {
@@ -103,7 +103,7 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
         ui.add_space(6.0);
 
         let table = TrackTable::new(None, false, data.liked)
-            .with_playlists(data.playlists)
+            .with_playlists(data.playlist_choices)
             .dense(true);
         let shown: Vec<Track> = data.top_tracks.iter().take(5).cloned().collect();
         if let Some(track_action) = widgets::track_table(ui, &shown, &table) {
