@@ -166,3 +166,8 @@ pub fn config_path() -> PathBuf {
 pub fn token_path() -> PathBuf {
     config_dir().join("token.json")
 }
+
+/// Where we unpack things we cannot keep in memory (cover art from ID3 tags).
+pub fn cache_dir() -> PathBuf {
+    config_dir().join("cache")
+}

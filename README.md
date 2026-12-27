@@ -113,9 +113,9 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 - [x] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
 - [x] Zmiana nazwy i opisu playlisty z UI (`PUT /playlists/{id}`)
 - [x] **Utwory lokalne** — własne pliki mp3/flac/ogg/wav z wybranych folderów
-      (Ustawienia → „Foldery lokalne”). Rustify czyta tagi ID3v2, a gdy ich nie ma, bierze nazwę
-      pliku („Artysta - Tytuł”); odtwarza je własnym silnikiem (rodio), więc działają bez Premium
-      i bez Spotify — tak jak „Local Files” w oryginale
+      (Ustawienia → „Foldery lokalne”). Rustify czyta tagi ID3v2 (tytuł, wykonawca, album i okładka
+      z ramki `APIC`), a gdy ich nie ma, bierze nazwę pliku („Artysta - Tytuł”); odtwarza je własnym
+      silnikiem (rodio), więc działają bez Premium i bez Spotify — tak jak „Local Files” w oryginale
 - [x] Teksty piosenek — panel „Tekst utworu” w prawym górnym rogu „Teraz odtwarzane”. Źródłem jest
       [LRCLIB](https://lrclib.net) (darmowe, bez klucza); gdy odpowiedź ma `syncedLyrics`, linie
       podświetlają się w rytm utworu i przewijają, a klik w linię przeskakuje do jej momentu.

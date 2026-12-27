@@ -178,8 +178,45 @@ pub struct Tags {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
-    /// `file://` URL of the cover we extracted next to the audio file.
+    /// `file://` URL of the cover we unpacked from the tag into the cache dir.
     pub cover: Option<String>,
+    /// The raw APIC picture (before it is written to disk).
+    pub picture: Option<Picture>,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Picture {
+    /// `image/jpeg`, `image/png`, …
+    pub mime: String,
+    pub data: Vec<u8>,
+}
+
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Picture")
+            .field("mime", &self.mime)
+            .field("bytes", &self.data.len())
+            .finish()
+    }
+}
+
+/// Bigger pictures are skipped — they only cost memory in the UI.
+const MAX_PICTURE: usize = 4 * 1024 * 1024;
+
+impl Picture {
+    /// Extension for the cache file, guessed from the mime type (or the bytes).
+    pub fn extension(&self) -> &'static str {
+        match self.mime.as_str() {
+            "image/png" => "png",
+            _ => {
+                if self.data.starts_with(&[0x89, b'P', b'N', b'G']) {
+                    "png"
+                } else {
+                    "jpg"
+                }
+            }
+        }
+    }
 }
 
 /// Read the tags we care about. Only ID3v2 (mp3) is parsed; other formats fall
@@ -194,11 +231,35 @@ pub fn read_tags(path: &Path) -> Option<Tags> {
         return None;
     }
     let data = std::fs::read(path).ok()?;
-    let tags = parse_id3(&data)?;
+    let mut tags = parse_id3(&data)?;
     if tags.title.is_none() && tags.artist.is_none() && tags.album.is_none() {
         return None;
     }
+    if let Some(picture) = tags.picture.as_ref() {
+        if let Some(url) = cache_picture(path, picture) {
+            tags.cover = Some(url);
+        }
+    }
     Some(tags)
+}
+
+/// Write an embedded cover next to the other cached artwork and return a
+/// `file://` URL the image loader understands.
+fn cache_picture(audio: &Path, picture: &Picture) -> Option<String> {
+    let directory = crate::config::cache_dir().join("covers");
+    std::fs::create_dir_all(&directory).ok()?;
+
+    let key = audio.to_string_lossy();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in key.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let file = directory.join(format!("{hash:016x}.{}", picture.extension()));
+    if !file.exists() {
+        std::fs::write(&file, &picture.data).ok()?;
+    }
+    Some(format!("file://{}", file.to_string_lossy()))
 }
 
 /// Minimal ID3v2.2/2.3/2.4 reader: `TIT2`/`TPE1`/`TALB` (and their v2.2 ids).
@@ -241,12 +302,78 @@ pub fn parse_id3(data: &[u8]) -> Option<Tags> {
             "TIT2" | "TT2" => tags.title = decoded_text(content),
             "TPE1" | "TP1" => tags.artist = decoded_text(content),
             "TALB" | "TAL" => tags.album = decoded_text(content),
+            "APIC" => tags.picture = parse_apic(content),
+            "PIC" => tags.picture = parse_pic(content),
             _ => {}
         }
         offset = end;
     }
 
     Some(tags)
+}
+
+/// `APIC`: encoding, mime\0, picture type, description\0, data.
+fn parse_apic(content: &[u8]) -> Option<Picture> {
+    let (&encoding, rest) = content.split_first()?;
+    let mime_end = rest.iter().position(|byte| *byte == 0)?;
+    let mime = String::from_utf8_lossy(&rest[..mime_end]).to_string();
+    let rest = &rest[mime_end + 1..];
+    // Picture type byte, then the description (terminated per the encoding).
+    let rest = rest.get(1..)?;
+    let data = skip_description(rest, encoding)?;
+    build_picture(mime, data)
+}
+
+/// `PIC` (ID3v2.2): encoding, 3-letter image format, picture type, description\0, data.
+fn parse_pic(content: &[u8]) -> Option<Picture> {
+    let (&encoding, rest) = content.split_first()?;
+    let format = std::str::from_utf8(rest.get(..3)?).ok()?.to_ascii_lowercase();
+    let rest = rest.get(3..)?;
+    let rest = rest.get(1..)?;
+    let data = skip_description(rest, encoding)?;
+    let mime = match format.as_str() {
+        "png" => "image/png".to_string(),
+        _ => "image/jpeg".to_string(),
+    };
+    build_picture(mime, data)
+}
+
+/// Walk past the description string (one NUL for single-byte encodings, two
+/// bytes per UTF-16 unit).
+fn skip_description(bytes: &[u8], encoding: u8) -> Option<&[u8]> {
+    if encoding == 1 || encoding == 2 {
+        let mut index = 0;
+        while index + 1 < bytes.len() {
+            if bytes[index] == 0 && bytes[index + 1] == 0 {
+                return bytes.get(index + 2..);
+            }
+            index += 2;
+        }
+        None
+    } else {
+        let end = bytes.iter().position(|byte| *byte == 0)?;
+        bytes.get(end + 1..)
+    }
+}
+
+fn build_picture(mime: String, data: &[u8]) -> Option<Picture> {
+    if data.is_empty() || data.len() > MAX_PICTURE {
+        return None;
+    }
+    // Some taggers write a stale mime; sniff the common magic numbers instead.
+    let mime = if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png".to_string()
+    } else if data.starts_with(&[0xff, 0xd8]) {
+        "image/jpeg".to_string()
+    } else if mime.starts_with("image/") {
+        mime
+    } else {
+        "image/jpeg".to_string()
+    };
+    Some(Picture {
+        mime,
+        data: data.to_vec(),
+    })
 }
 
 fn syncsafe(bytes: &[u8]) -> usize {
@@ -379,6 +506,39 @@ mod tests {
             content.extend_from_slice(&unit.to_le_bytes());
         }
         assert_eq!(decoded_text(&content).as_deref(), Some("Zażółć"));
+    }
+
+    #[test]
+    fn reads_embedded_cover() {
+        let mut content = vec![0u8]; // latin-1 description
+        content.extend_from_slice(b"image/jpeg\0");
+        content.push(3); // picture type: front cover
+        content.push(0); // empty description
+        content.extend_from_slice(&[0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+        let mut frame_bytes = b"APIC".to_vec();
+        frame_bytes.extend_from_slice(&(content.len() as u32).to_be_bytes());
+        frame_bytes.extend_from_slice(&[0, 0]);
+        frame_bytes.extend_from_slice(&content);
+
+        let tags = parse_id3(&id3(&[frame("TIT2", "Utwór"), frame_bytes])).unwrap();
+        let picture = tags.picture.expect("cover parsed");
+        assert_eq!(picture.mime, "image/jpeg");
+        assert_eq!(picture.extension(), "jpg");
+        assert_eq!(picture.data.len(), 6);
+    }
+
+    #[test]
+    fn utf16_descriptions_are_skipped() {
+        let mut content = vec![1u8]; // UTF-16
+        content.extend_from_slice(b"image/png\0");
+        content.push(3);
+        content.extend_from_slice(&[0x00, 0x00]); // empty UTF-16 description
+        content.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0d]);
+
+        let picture = parse_apic(&content).expect("cover parsed");
+        assert_eq!(picture.mime, "image/png");
+        assert_eq!(picture.extension(), "png");
     }
 
     #[test]
