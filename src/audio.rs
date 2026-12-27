@@ -98,7 +98,11 @@ mod imp {
         Handle { tx: Some(tx) }
     }
 
-    async fn run(spotify: Arc<Spotify>, net: Net, mut quality_rx: tokio::sync::watch::Receiver<Quality>) {
+    async fn run(
+        spotify: Arc<Spotify>,
+        net: Net,
+        mut quality_rx: tokio::sync::watch::Receiver<Quality>,
+    ) {
         let Some(mixer_fn) = mixer::find(None) else {
             net.send(Event::LocalDevice(Err(
                 "Brak miksera audio w tej kompilacji.".to_string(),
