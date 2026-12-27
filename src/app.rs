@@ -891,8 +891,8 @@ impl Rustify {
             self.playlist_filter.clear();
             self.playlist_sort = crate::state::PlaylistSort::default();
         }
-        let artist_changed = !matches!(self.nav.current(), View::Artist(_))
-            && matches!(view, View::Artist(_));
+        let artist_changed =
+            !matches!(self.nav.current(), View::Artist(_)) && matches!(view, View::Artist(_));
         if artist_changed {
             self.discography_tab = crate::state::DiscographyTab::default();
             self.discography_sort = crate::state::DiscographySort::default();
