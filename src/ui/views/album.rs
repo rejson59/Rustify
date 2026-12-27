@@ -16,6 +16,8 @@ pub struct AlbumData<'a> {
     pub liked: &'a HashSet<String>,
     /// Playlists the user may add a track to: `(id, name)`.
     pub playlists: &'a [(String, String)],
+    /// Other albums by the same artist ("Więcej od …").
+    pub more_albums: &'a [Album],
 }
 
 pub enum AlbumAction {
@@ -26,6 +28,7 @@ pub enum AlbumAction {
     OpenArtist(String),
     ToggleSaved(String),
     AddToPlaylist(usize, String),
+    OpenAlbum(String),
 }
 
 pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
@@ -182,6 +185,34 @@ pub fn show(ui: &mut egui::Ui, data: AlbumData<'_>) -> Option<AlbumAction> {
             // Albums are not editable: those menus are never shown here.
             TrackAction::RemoveFromPlaylist(_) | TrackAction::MoveTrack { .. } => {
                 return action;
+            }
+        });
+    }
+
+    if !data.more_albums.is_empty() {
+        ui.add_space(24.0);
+        widgets::section_header(
+            ui,
+            &format!("Więcej od {}", data.album.artists_line()),
+            None,
+        );
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+            for other in data.more_albums.iter().take(8) {
+                let card = widgets::card(
+                    ui,
+                    &other.name,
+                    &format!("{} • {}", other.kind_label(), other.year().unwrap_or_default()),
+                    other.art().as_deref(),
+                    &other.name,
+                    156.0,
+                );
+                if let Some(id) = &other.id {
+                    if card.clicked || card.play {
+                        action = Some(AlbumAction::OpenAlbum(id.clone()));
+                    }
+                }
             }
         });
     }

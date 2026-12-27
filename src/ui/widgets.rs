@@ -1329,8 +1329,12 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
                 *action = Some(TrackAction::OpenArtist(index));
                 ui.close();
             }
+            ui.separator();
+            if !track.uri.is_empty() && ui.button("Kopiuj link do utworu").clicked() {
+                ui.ctx().copy_text(track.uri.clone());
+                ui.close();
+            }
             if table.own_playlist {
-                ui.separator();
                 if ui.button("Usuń z playlisty").clicked() {
                     *action = Some(TrackAction::RemoveFromPlaylist(index));
                     ui.close();

@@ -62,13 +62,15 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 - **Playlista** — duży nagłówek, czas trwania całości, tabela z numerem, okładką, albumem i datą
   dodania; klik w wiersz gra od tego miejsca, serce polubia utwór bez wychodzenia z widoku.
 - **Album i artysta** — pełne widoki z gradientem w kolorze okładki, popularnymi utworami,
-  dyskografią i sekcją „O artyście”.
+  dyskografią, „Więcej od …” na stronie albumu i sekcją „O artyście”.
 - **Szukanie** — utwory, playlisty, albumy, artyści i podcasty, z filtrami, „Najtrafniejsze”, kafelkami
   „Przeglądaj wszystko” i wyszukiwaniem w trakcie pisania (350 ms debounce).
-- **Podcasty** — czwarty filtr biblioteki, strona podcastu z odcinkami (data, czas, opis) i graniem
-  odcinka.
+- **Podcasty** — czwarty filtr biblioteki, strona podcastu z odcinkami (data, czas, opis), pasek
+  postępu na zaczętych odcinkach, „Wznów” od miejsca przerwania i „Odtwórz od początku”
+  (`resume_point` z API, `position_ms` przy starcie).
 - **Profil** — klik w awatar otwiera menu (Profil / Ustawienia / Wyloguj), a strona profilu
   pokazuje plan, liczbę obserwujących i publiczne playlisty.
+- **Powitanie zależne od godziny** — „Dzień dobry” / „Dobry wieczór” na Home, jak w oryginale.
 - **Pamięta, gdzie skończyłeś** — rozmiar okna i ostatni ekran zapisują się w `config.json`.
 - **Edycja playlist** — „Dodaj do playlisty” z menu każdego wiersza (utwór z albumu, artysty
   albo wyników szukania), „Usuń z playlisty” i przeciąganie wierszy, żeby zmienić kolejność

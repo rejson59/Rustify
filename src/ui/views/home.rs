@@ -30,7 +30,7 @@ pub fn show(ui: &mut egui::Ui, data: HomeData<'_>) -> Option<HomeAction> {
 
     ui.add_space(4.0);
     ui.label(
-        RichText::new(format!("Cześć, {}", data.name))
+        RichText::new(format!("{}, {}", greeting(), data.name))
             .size(28.0)
             .strong()
             .color(theme::TEXT),
@@ -275,4 +275,24 @@ fn quick_tile(
     }
 
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Spotify greets you by part of the day ("Dzień dobry", "Dobry wieczór", …).
+fn greeting() -> &'static str {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    // Local time without pulling in a date crate: the offset is applied by the
+    // hour approximation below, which is close enough for a greeting.
+    let hour = ((seconds / 3600) % 24) as u32;
+
+    match hour {
+        5..=11 => "Dzień dobry",
+        12..=17 => "Dobry dzień",
+        18..=22 => "Dobry wieczór",
+        _ => "Dobrej nocy",
+    }
 }

@@ -794,7 +794,18 @@ impl Rustify {
     fn load_current_view(&mut self) {
         match self.nav.current() {
             View::Playlist(id) => self.ensure_playlist(&id),
-            View::Album(id) => self.ensure_album(&id),
+            View::Album(id) => {
+                self.ensure_album(&id);
+                // Also load the artist so "Więcej od …" has something to show.
+                let artist_id = self
+                    .library
+                    .album(&id)
+                    .and_then(|album| album.artists.first())
+                    .and_then(|artist| artist.id.clone());
+                if let Some(artist_id) = artist_id {
+                    self.ensure_artist(&artist_id);
+                }
+            }
             View::Artist(id) => self.ensure_artist(&id),
             View::Show(id) => self.ensure_show(&id),
             _ => {}
@@ -2156,6 +2167,21 @@ impl Rustify {
                     }
                     View::Album(id) => {
                         let cached = self.library.album(id).cloned();
+                        let artist_id = cached
+                            .as_ref()
+                            .and_then(|album| album.artists.first())
+                            .and_then(|artist| artist.id.clone());
+                        let more_albums: Vec<crate::spotify::models::Album> = artist_id
+                            .as_ref()
+                            .and_then(|artist_id| self.library.artist_albums.get(artist_id))
+                            .map(|albums| {
+                                albums
+                                    .iter()
+                                    .filter(|album| album.id.as_deref() != Some(id.as_str()))
+                                    .cloned()
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                         match &cached {
                             Some(item) => {
                                 album_action = album::show(
@@ -2171,6 +2197,7 @@ impl Rustify {
                                         playing,
                                         liked: &liked,
                                         playlists: &my_playlists,
+                                        more_albums: &more_albums,
                                     },
                                 );
                             }
@@ -2383,6 +2410,7 @@ impl Rustify {
                     self.add_track_to_playlist(&playlist_id, &track);
                 }
             }
+            Some(album::AlbumAction::OpenAlbum(id)) => self.open_album(id),
             None => {}
         }
 
