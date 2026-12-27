@@ -33,7 +33,10 @@ pub enum PlaylistAction {
     /// Remove `row` from the playlist we are looking at.
     RemoveTrack(usize),
     /// Drag & drop: move `from` to the `insert_at` slot.
-    MoveTrack { from: usize, insert_at: usize },
+    MoveTrack {
+        from: usize,
+        insert_at: usize,
+    },
 }
 
 pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction> {

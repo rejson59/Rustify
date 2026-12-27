@@ -1984,6 +1984,8 @@ impl Rustify {
                                         playing,
                                         liked: &liked,
                                         liked_view: false,
+                                        playlists: &my_playlists,
+                                        editable: editable,
                                     },
                                 );
                             }
@@ -2339,11 +2341,12 @@ impl Rustify {
             .map(|playlist| playlist.name.clone())
             .unwrap_or_else(|| "playlista".to_string());
 
-        if let Some(playlist) = self
-            .library
-            .playlist_mut(playlist_id)
-            .or_else(|| self.library.summary_mut(playlist_id))
-        {
+        let cached = if self.library.details.contains_key(playlist_id) {
+            self.library.playlist_mut(playlist_id)
+        } else {
+            self.library.summary_mut(playlist_id)
+        };
+        if let Some(playlist) = cached {
             if let Some(tracks) = playlist.tracks.as_mut() {
                 tracks.total = tracks.total.saturating_add(1);
                 tracks.items.push(crate::spotify::models::PlaylistTrack {
@@ -2362,10 +2365,12 @@ impl Rustify {
         };
         let id = playlist_id.to_string();
         let uri = track.uri.clone();
-        self.net.spawn(move |_| match spotify.playlist_add_tracks(&id, &[uri], None) {
-            Ok(()) => Some(Event::Done(format!("Dodano do „{name}”"))),
-            Err(error) => Some(Event::Error(error.to_string())),
-        });
+        self.net.spawn(
+            move |_| match spotify.playlist_add_tracks(&id, &[uri], None) {
+                Ok(()) => Some(Event::Done(format!("Dodano do „{name}”"))),
+                Err(error) => Some(Event::Error(error.to_string())),
+            },
+        );
     }
 
     /// "Usuń z playlisty" — the row disappears immediately, the API follows.
@@ -2394,11 +2399,12 @@ impl Rustify {
         };
         let id = playlist_id.to_string();
         let uri = track.uri.clone();
-        self.net
-            .spawn(move |_| match spotify.playlist_remove_track(&id, &uri, index) {
+        self.net.spawn(
+            move |_| match spotify.playlist_remove_track(&id, &uri, index) {
                 Ok(()) => Some(Event::Done(format!("Usunięto z „{name}”"))),
                 Err(error) => Some(Event::Error(error.to_string())),
-            });
+            },
+        );
     }
 
     /// Drag & drop: `insert_at` is a slot between rows (`0..=len`).

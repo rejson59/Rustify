@@ -948,7 +948,10 @@ pub enum TrackAction {
     /// Drop the row from the playlist we are looking at.
     RemoveFromPlaylist(usize),
     /// Drag & drop: `insert_at` is the slot the row was dropped into (`0..=len`).
-    MoveTrack { from: usize, insert_at: usize },
+    MoveTrack {
+        from: usize,
+        insert_at: usize,
+    },
 }
 
 pub struct TrackTable<'a> {
@@ -1310,8 +1313,7 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
                         .show(ui, |ui| {
                             for (id, name) in table.playlists {
                                 if ui.button(name).clicked() {
-                                    *action =
-                                        Some(TrackAction::AddToPlaylist(index, id.clone()));
+                                    *action = Some(TrackAction::AddToPlaylist(index, id.clone()));
                                     ui.close();
                                 }
                             }
