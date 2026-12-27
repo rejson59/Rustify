@@ -624,6 +624,14 @@ mod tests {
 // ------------------------------------------------------------------- podcasts
 
 #[derive(Debug, Clone, Default, Deserialize)]
+pub struct SavedEpisode {
+    #[serde(default)]
+    pub episode: Option<Episode>,
+    #[serde(default)]
+    pub added_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct SavedShow {
     #[serde(default)]
     pub added_at: Option<String>,

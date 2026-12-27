@@ -311,6 +311,35 @@ impl Spotify {
         Ok(saved.into_iter().filter_map(|item| item.show).collect())
     }
 
+    /// Follow / unfollow a podcast (`PUT`/`DELETE /me/shows`).
+    pub fn set_show_followed(&self, id: &str, followed: bool) -> ApiResult<()> {
+        let method = if followed { Method::PUT } else { Method::DELETE };
+        self.send(
+            method,
+            &format!("/me/shows?ids={}", auth::encode(id)),
+            None,
+        )
+    }
+
+    /// Save / remove a single episode (`PUT`/`DELETE /me/episodes`).
+    pub fn set_episode_saved(&self, id: &str, saved: bool) -> ApiResult<()> {
+        let method = if saved { Method::PUT } else { Method::DELETE };
+        self.send(
+            method,
+            &format!("/me/episodes?ids={}", auth::encode(id)),
+            None,
+        )
+    }
+
+    /// Ids of the episodes in "Twoja biblioteka".
+    pub fn saved_episode_ids(&self) -> ApiResult<Vec<String>> {
+        let episodes: Vec<SavedEpisode> = self.get_paged("/me/episodes")?;
+        Ok(episodes
+            .into_iter()
+            .filter_map(|item| item.episode.and_then(|episode| episode.id))
+            .collect())
+    }
+
     pub fn show(&self, id: &str) -> ApiResult<Show> {
         let mut show: Show = self.get(&format!("/shows/{}?market=from_token", auth::encode(id)))?;
         self.fill_show_episodes(&mut show, id);

@@ -10,6 +10,8 @@ pub struct ShowData<'a> {
     pub show: &'a Show,
     pub current: Option<&'a str>,
     pub playing: bool,
+    pub followed: bool,
+    pub saved_episodes: &'a std::collections::HashSet<String>,
 }
 
 pub enum ShowAction {
@@ -17,6 +19,9 @@ pub enum ShowAction {
     PlayAt(usize),
     /// Start an episode from the beginning (ignoring the resume point).
     Restart(usize),
+    ToggleFollow,
+    /// Save / remove one episode (`PUT`/`DELETE /me/episodes`).
+    ToggleSaveEpisode(usize),
 }
 
 pub fn show(ui: &mut egui::Ui, data: ShowData<'_>) -> Option<ShowAction> {
@@ -54,15 +59,34 @@ pub fn show(ui: &mut egui::Ui, data: ShowData<'_>) -> Option<ShowAction> {
         }
         ui.add_space(6.0);
 
-        let follow = widgets::icon_button(ui, Icon::Plus, 34.0, theme::TEXT_MUTED, "Obserwuj");
+        let follow = widgets::ghost_button(
+            ui,
+            if data.followed {
+                "✓ Obserwujesz"
+            } else {
+                "Obserwuj"
+            },
+        );
+        if follow.clicked() {
+            action = Some(ShowAction::ToggleFollow);
+        }
         let more = widgets::icon_button(ui, Icon::More, 34.0, theme::TEXT_MUTED, "Więcej");
 
         let uri = data.show.play_uri();
-        if follow.clicked() {
-            ui.ctx().copy_text(uri.clone());
-        }
 
         let _ = egui::Popup::menu(&more).show(|ui| {
+            if ui
+                .button(if data.followed {
+                    "Przestań obserwować"
+                } else {
+                    "Obserwuj podcast"
+                })
+                .clicked()
+            {
+                action = Some(ShowAction::ToggleFollow);
+                ui.close();
+            }
+            ui.separator();
             if ui.button("Odtwarzaj najnowszy odcinek").clicked() {
                 action = Some(ShowAction::PlayLatest);
                 ui.close();
@@ -124,6 +148,22 @@ pub fn show(ui: &mut egui::Ui, data: ShowData<'_>) -> Option<ShowAction> {
             if episode.progress().unwrap_or(0.0) > 0.0 && ui.button("Odtwórz od początku").clicked()
             {
                 action = Some(ShowAction::Restart(index));
+                ui.close();
+            }
+            let saved = episode
+                .id
+                .as_ref()
+                .map(|id| data.saved_episodes.contains(id))
+                .unwrap_or(false);
+            if ui
+                .button(if saved {
+                    "Usuń odcinek z biblioteki"
+                } else {
+                    "Zapisz odcinek w bibliotece"
+                })
+                .clicked()
+            {
+                action = Some(ShowAction::ToggleSaveEpisode(index));
                 ui.close();
             }
             if episode.is_finished() {

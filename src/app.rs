@@ -318,6 +318,12 @@ impl Rustify {
         });
 
         let job = spotify.clone();
+        self.net.spawn(move |_| match job.saved_episode_ids() {
+            Ok(ids) => Some(Event::SavedEpisodes(ids)),
+            Err(_) => None,
+        });
+
+        let job = spotify.clone();
         self.net.spawn(move |_| match job.saved_albums() {
             Ok(albums) => Some(Event::SavedAlbums(albums)),
             Err(_) => None,
@@ -389,6 +395,16 @@ impl Rustify {
         self.library.saved_album_ids = demo::saved_albums()
             .into_iter()
             .filter_map(|album| album.id)
+            .collect();
+        self.library.followed_show_ids = demo::shows()
+            .into_iter()
+            .filter_map(|show| show.id)
+            .collect();
+        self.library.saved_episode_ids = demo::shows()
+            .into_iter()
+            .flat_map(|show| show.episodes_list())
+            .filter_map(|episode| episode.id)
+            .take(2)
             .collect();
         for show in demo::shows() {
             if let Some(id) = show.id.clone() {
@@ -601,8 +617,13 @@ impl Rustify {
                 }
                 Event::NewReleases(albums) => self.home.new_releases = albums,
                 Event::Shows(shows) => {
+                    self.library.followed_show_ids =
+                        shows.iter().filter_map(|show| show.id.clone()).collect();
                     self.library.shows = shows;
                     self.library.loading_shows = false;
+                }
+                Event::SavedEpisodes(ids) => {
+                    self.library.saved_episode_ids = ids.into_iter().collect();
                 }
                 Event::Show(item) => {
                     if let Some(id) = item.id.clone() {
@@ -899,6 +920,18 @@ impl Rustify {
                     Err(_) => None,
                 });
         }
+    }
+
+    /// Re-fetch the followed podcasts (the sidebar list).
+    fn refresh_shows(&mut self) {
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        self.library.loading_shows = true;
+        self.net.spawn(move |_| match spotify.shows() {
+            Ok(shows) => Some(Event::Shows(shows)),
+            Err(_) => None,
+        });
     }
 
     fn ensure_show(&mut self, id: &str) {
@@ -1338,6 +1371,86 @@ impl Rustify {
             return;
         };
         self.run_action(move || spotify.set_follow(&artist_id, follow));
+    }
+
+    /// Follow / unfollow a podcast — the button state is optimistic.
+    fn toggle_follow_show(&mut self, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        let followed = !self.library.is_show_followed(id);
+        if followed {
+            self.library.followed_show_ids.insert(id.to_string());
+        } else {
+            self.library.followed_show_ids.remove(id);
+            self.library.shows.retain(|show| show.id.as_deref() != Some(id));
+        }
+
+        if self.demo {
+            self.toast(
+                if followed {
+                    "Obserwujesz podcast (tryb demo)."
+                } else {
+                    "Przestałeś obserwować podcast (tryb demo)."
+                },
+                false,
+            );
+            return;
+        }
+        if followed {
+            self.refresh_shows();
+        }
+
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        let id = id.to_string();
+        self.net
+            .spawn(move |_| match spotify.set_show_followed(&id, followed) {
+                Ok(()) => Some(Event::Done(if followed {
+                    "Obserwujesz podcast".to_string()
+                } else {
+                    "Przestałeś obserwować podcast".to_string()
+                })),
+                Err(error) => Some(Event::Error(error.to_string())),
+            });
+    }
+
+    /// Save / remove a single episode from the library.
+    fn toggle_save_episode(&mut self, episode: crate::spotify::models::Episode) {
+        let Some(id) = episode.id.clone() else {
+            return;
+        };
+        let saved = !self.library.is_episode_saved(&id);
+        if saved {
+            self.library.saved_episode_ids.insert(id.clone());
+        } else {
+            self.library.saved_episode_ids.remove(&id);
+        }
+
+        if self.demo {
+            self.toast(
+                if saved {
+                    "Zapisano odcinek (tryb demo)."
+                } else {
+                    "Usunięto odcinek z biblioteki (tryb demo)."
+                },
+                false,
+            );
+            return;
+        }
+        let Some(spotify) = self.spotify.clone() else {
+            return;
+        };
+        self.net
+            .spawn(move |_| match spotify.set_episode_saved(&id, saved) {
+                Ok(()) => Some(Event::Done(if saved {
+                    "Zapisano odcinek w bibliotece".to_string()
+                } else {
+                    "Usunięto odcinek z biblioteki".to_string()
+                })),
+                Err(error) => Some(Event::Error(error.to_string())),
+            });
     }
 
     fn toggle_album_saved(&mut self, album_id: String) {
@@ -2241,6 +2354,12 @@ impl Rustify {
                                         show: item,
                                         current: current_track.as_deref(),
                                         playing,
+                                        followed: item
+                                            .id
+                                            .as_ref()
+                                            .map(|id| self.library.is_show_followed(id))
+                                            .unwrap_or(false),
+                                        saved_episodes: &self.library.saved_episode_ids,
                                     },
                                 );
                             }
@@ -2556,6 +2675,23 @@ impl Rustify {
                         .and_then(|show| show.episodes_list().into_iter().nth(index))
                     {
                         self.play_episode(episode);
+                    }
+                }
+            }
+            Some(show::ShowAction::ToggleFollow) => {
+                if let View::Show(id) = &view {
+                    let id = id.clone();
+                    self.toggle_follow_show(&id);
+                }
+            }
+            Some(show::ShowAction::ToggleSaveEpisode(index)) => {
+                if let View::Show(id) = &view {
+                    if let Some(episode) = self
+                        .library
+                        .show(id)
+                        .and_then(|show| show.episodes_list().into_iter().nth(index))
+                    {
+                        self.toggle_save_episode(episode);
                     }
                 }
             }

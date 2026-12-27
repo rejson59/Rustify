@@ -34,6 +34,8 @@ pub enum Event {
     Shows(Vec<Show>),
     NewReleases(Vec<Album>),
     Show(Box<Show>),
+    /// Ids of the episodes saved to the user's library.
+    SavedEpisodes(Vec<String>),
     PlaylistCreated(Box<Playlist>),
     Queue(Vec<Track>),
     /// Accent colour extracted from a cover (`url`, `colour`).

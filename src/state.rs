@@ -337,6 +337,9 @@ pub struct Library {
     /// Ids the user follows / has saved, so buttons can show the right state.
     pub followed_ids: HashSet<String>,
     pub saved_album_ids: HashSet<String>,
+    /// Podcasts the user follows and episodes saved to the library.
+    pub followed_show_ids: HashSet<String>,
+    pub saved_episode_ids: HashSet<String>,
     pub filter: LibraryFilter,
     pub sort: LibrarySort,
     pub loading_playlists: bool,
@@ -379,6 +382,14 @@ impl Library {
 
     pub fn is_artist_followed(&self, id: &str) -> bool {
         self.followed_ids.contains(id)
+    }
+
+    pub fn is_show_followed(&self, id: &str) -> bool {
+        self.followed_show_ids.contains(id)
+    }
+
+    pub fn is_episode_saved(&self, id: &str) -> bool {
+        self.saved_episode_ids.contains(id)
     }
 
     pub fn is_album_saved(&self, id: &str) -> bool {
