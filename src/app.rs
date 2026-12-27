@@ -87,6 +87,8 @@ pub struct Rustify {
     rename: Option<RenameState>,
     /// "Szukaj w bibliotece" text.
     library_query: String,
+    /// "Szukaj w playliście" text (shared by the playlist pages).
+    playlist_filter: String,
     /// Help overlay with the keyboard shortcuts.
     show_shortcuts: bool,
     /// Full-screen "now playing" takeover.
@@ -146,6 +148,7 @@ impl Rustify {
             window_saved_at: Instant::now(),
             rename: None,
             library_query: String::new(),
+            playlist_filter: String::new(),
             show_shortcuts: false,
             show_full_player: false,
             search_last_typed: None,
@@ -816,6 +819,12 @@ impl Rustify {
     }
 
     fn navigate(&mut self, view: View) {
+        let playlist_changed = self.nav.current() != view
+            && matches!(view, View::Playlist(_) | View::Liked)
+            && !matches!(self.nav.current(), View::Playlist(_) | View::Liked);
+        if playlist_changed {
+            self.playlist_filter.clear();
+        }
         self.nav.open(view);
         self.load_current_view();
         self.remember_view();
@@ -1549,6 +1558,12 @@ impl Rustify {
         self.search.query = query.clone();
         self.search.submitted = query.clone();
         self.top_search = query.clone();
+
+        // Remember the query for "Ostatnie wyszukiwania" (max 8, newest first).
+        self.config.recent_searches.retain(|item| item != &query);
+        self.config.recent_searches.insert(0, query.clone());
+        self.config.recent_searches.truncate(8);
+        self.config.save();
         if !matches!(self.nav.current(), View::Search) {
             self.navigate(View::Search);
         }
@@ -2217,6 +2232,7 @@ impl Rustify {
                                 playing,
                                 liked: &liked,
                                 playlists: &my_playlists,
+                                recent: &self.config.recent_searches,
                             },
                         );
                         self.search.query = query;
@@ -2256,6 +2272,7 @@ impl Rustify {
                                     liked_view: true,
                                     playlists: &my_playlists,
                                     editable: false,
+                                    filter: &mut self.playlist_filter,
                                 },
                             );
                         } else {
@@ -2280,6 +2297,7 @@ impl Rustify {
                                         liked_view: false,
                                         playlists: &my_playlists,
                                         editable: editable,
+                                        filter: &mut self.playlist_filter,
                                     },
                                 );
                             }

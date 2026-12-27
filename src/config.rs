@@ -42,6 +42,9 @@ pub struct Config {
     /// Last screen, encoded by `View::key` ("home", "playlist:…", …).
     #[serde(default)]
     pub last_view: Option<String>,
+    /// Last few search queries, newest first ("Ostatnie wyszukiwania").
+    #[serde(default)]
+    pub recent_searches: Vec<String>,
 }
 
 fn default_bitrate() -> u16 {
@@ -73,6 +76,7 @@ impl Default for Config {
             gapless: true,
             window: None,
             last_view: None,
+            recent_searches: Vec::new(),
         }
     }
 }

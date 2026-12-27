@@ -18,6 +18,8 @@ pub struct PlaylistData<'a> {
     pub playlists: &'a [(String, String)],
     /// True when this playlist belongs to the user (edit + reorder allowed).
     pub editable: bool,
+    /// "Szukaj w playliście" box.
+    pub filter: &'a mut String,
 }
 
 pub enum PlaylistAction {
@@ -44,13 +46,37 @@ pub enum PlaylistAction {
 pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction> {
     let mut action = None;
     let rows = data.playlist.track_rows();
-    let tracks: Vec<_> = rows.iter().map(|(track, _)| track.clone()).collect();
-    let added: Vec<String> = rows
+    let all: Vec<_> = rows.iter().map(|(track, _)| track.clone()).collect();
+    let added_all: Vec<String> = rows
         .iter()
         .filter_map(|(_, added)| added.clone())
         .collect::<Vec<_>>();
-    let has_added = added.len() == tracks.len() && !added.is_empty();
-    let total_ms: u64 = tracks.iter().map(|track| track.duration_ms).sum();
+    let has_added = added_all.len() == all.len() && !added_all.is_empty();
+    let total_ms: u64 = all.iter().map(|track| track.duration_ms).sum();
+
+    // "Szukaj w playliście": rows are filtered but actions keep the original
+    // positions, so playing, removing and liking still hit the right track.
+    let needle = data.filter.trim().to_lowercase();
+    let visible: Vec<usize> = if needle.is_empty() {
+        (0..all.len()).collect()
+    } else {
+        all.iter()
+            .enumerate()
+            .filter(|(_, track)| {
+                track.name.to_lowercase().contains(&needle)
+                    || track.artists_line().to_lowercase().contains(&needle)
+                    || track.album_name().to_lowercase().contains(&needle)
+            })
+            .map(|(index, _)| index)
+            .collect()
+    };
+    let filtered = needle.is_empty();
+    let tracks: Vec<_> = visible.iter().map(|index| all[*index].clone()).collect();
+    let added: Vec<String> = visible
+        .iter()
+        .map(|index| added_all.get(*index).cloned().unwrap_or_default())
+        .collect();
+    let has_added = has_added && filtered;
 
     widgets::hero(
         ui,
@@ -131,6 +157,25 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
 
     ui.add_space(10.0);
 
+    if all.len() > 8 || !data.filter.is_empty() {
+        ui.add(
+            egui::TextEdit::singleline(data.filter)
+                .hint_text("Szukaj w playliście")
+                .desired_width(260.0),
+        );
+        ui.add_space(8.0);
+    }
+
+    if tracks.is_empty() && !all.is_empty() {
+        widgets::empty_state(
+            ui,
+            Icon::Search,
+            "Brak wyników w tej playliście",
+            "Zmień frazę albo wyczyść pole szukania.",
+        );
+        return action;
+    }
+
     if tracks.is_empty() {
         widgets::empty_state(
             ui,
@@ -155,17 +200,18 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
         dense: false,
         playlists: data.playlists,
         own_playlist: data.editable,
-        reorderable: data.editable,
+        reorderable: data.editable && filtered,
     };
 
     widgets::track_table_header(ui, &table);
     ui.add_space(2.0);
 
     if let Some(track_action) = widgets::track_table(ui, &tracks, &table) {
+        let position = |index: usize| visible.get(index).copied().unwrap_or(index);
         action = Some(match track_action {
-            TrackAction::Play(index) => PlaylistAction::PlayAt(index),
-            TrackAction::ToggleLike(index) => PlaylistAction::ToggleLike(index),
-            TrackAction::AddToQueue(index) => PlaylistAction::AddToQueue(index),
+            TrackAction::Play(index) => PlaylistAction::PlayAt(position(index)),
+            TrackAction::ToggleLike(index) => PlaylistAction::ToggleLike(position(index)),
+            TrackAction::AddToQueue(index) => PlaylistAction::AddToQueue(position(index)),
             TrackAction::OpenAlbum(index) => PlaylistAction::OpenAlbum(
                 tracks
                     .get(index)
@@ -181,9 +227,9 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
                     .unwrap_or_default(),
             ),
             TrackAction::AddToPlaylist(index, playlist_id) => {
-                PlaylistAction::AddToPlaylist(index, playlist_id)
+                PlaylistAction::AddToPlaylist(position(index), playlist_id)
             }
-            TrackAction::RemoveFromPlaylist(index) => PlaylistAction::RemoveTrack(index),
+            TrackAction::RemoveFromPlaylist(index) => PlaylistAction::RemoveTrack(position(index)),
             TrackAction::MoveTrack { from, insert_at } => {
                 PlaylistAction::MoveTrack { from, insert_at }
             }

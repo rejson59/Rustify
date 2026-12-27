@@ -28,6 +28,8 @@ pub struct SearchState<'a> {
     pub liked: &'a HashSet<String>,
     /// Playlists the user may add a track to: `(id, name)`.
     pub playlists: &'a [(String, String)],
+    /// "Ostatnie wyszukiwania", newest first.
+    pub recent: &'a [String],
 }
 
 pub enum SearchAction {
@@ -130,6 +132,25 @@ pub fn show(ui: &mut egui::Ui, state: SearchState<'_>) -> Option<SearchAction> {
         if state.loading {
             widgets::loading_rows(ui, 6);
         } else {
+            if !state.recent.is_empty() {
+                widgets::section_header(ui, "Ostatnie wyszukiwania", None);
+                ui.add_space(4.0);
+                for query in state.recent.iter().take(8) {
+                    let row = widgets::library_item(
+                        ui,
+                        query,
+                        "Wyszukiwanie",
+                        None,
+                        query,
+                        true,
+                        false,
+                    );
+                    if row.clicked() {
+                        action = Some(SearchAction::Submit(query.clone()));
+                    }
+                }
+                ui.add_space(20.0);
+            }
             browse_all(ui, &mut action);
         }
         return action;
