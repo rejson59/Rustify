@@ -360,7 +360,7 @@ impl Rustify {
         });
 
         let job = spotify.clone();
-        self.net.spawn(move |_| match job.saved_episode_ids() {
+        self.net.spawn(move |_| match job.saved_episodes() {
             Ok(ids) => Some(Event::SavedEpisodes(ids)),
             Err(_) => None,
         });
@@ -690,8 +690,12 @@ impl Rustify {
                 }
                 Event::TopTracks(tracks) => self.home.top_tracks = tracks,
                 Event::TopArtists(artists) => self.home.top_artists = artists,
-                Event::SavedEpisodes(ids) => {
-                    self.library.saved_episode_ids = ids.into_iter().collect();
+                Event::SavedEpisodes(episodes) => {
+                    self.library.saved_episode_ids = episodes
+                        .iter()
+                        .filter_map(|episode| episode.id.clone())
+                        .collect();
+                    self.library.saved_episodes = episodes;
                 }
                 Event::Show(item) => {
                     if let Some(id) = item.id.clone() {
@@ -2607,6 +2611,7 @@ impl Rustify {
                                     .map(|tracks| tracks.len())
                                     .unwrap_or(0),
                                 loading: self.library.loading_playlists,
+                                saved_episodes: &self.library.saved_episodes,
                                 local: &self.library.local_tracks,
                                 local_scanning: self.library.local_scanning,
                             },
@@ -3047,6 +3052,11 @@ impl Rustify {
                 }
             }
             Some(library::LibraryAction::RescanLocal) => self.rescan_local(),
+            Some(library::LibraryAction::PlayEpisode(index)) => {
+                if let Some(episode) = self.library.saved_episodes.get(index).cloned() {
+                    self.play_episode(episode);
+                }
+            }
             None => {}
         }
 

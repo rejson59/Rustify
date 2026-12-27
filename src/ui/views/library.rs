@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, RichText};
 
-use crate::spotify::models::{format_total, Album, Artist, Playlist, Show, Track};
+use crate::spotify::models::{format_total, Album, Artist, Episode, Playlist, Show, Track};
 use crate::state::{LibraryFilter, LibrarySort};
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon};
@@ -16,6 +16,8 @@ pub struct LibraryData<'a> {
     pub shows: &'a [Show],
     pub liked_count: usize,
     pub loading: bool,
+    /// Episodes saved to the library ("Zapisane odcinki").
+    pub saved_episodes: &'a [Episode],
     /// "Utwory lokalne" from the folders picked in the settings.
     pub local: &'a [Track],
     pub local_scanning: bool,
@@ -35,6 +37,8 @@ pub enum LibraryAction {
     PlayLocal(usize),
     /// Scan the local folders again.
     RescanLocal,
+    /// Play the n-th saved episode.
+    PlayEpisode(usize),
 }
 
 pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
@@ -104,6 +108,31 @@ pub fn show(ui: &mut egui::Ui, data: LibraryData<'_>) -> Option<LibraryAction> {
     if data.loading {
         widgets::loading_rows(ui, 4);
         return action;
+    }
+
+    if data.filter == LibraryFilter::Podcasts && !data.saved_episodes.is_empty() {
+        widgets::section_header(
+            ui,
+            "Zapisane odcinki",
+            Some(&format!("{}", data.saved_episodes.len())),
+        );
+        ui.add_space(6.0);
+        let height = (ui.available_height() * 0.42).clamp(120.0, 360.0);
+        egui::ScrollArea::vertical()
+            .id_salt("saved-episodes")
+            .max_height(height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for (index, episode) in data.saved_episodes.iter().enumerate() {
+                    let response = widgets::episode_row(ui, episode, None, false);
+                    if response.clicked() {
+                        action = Some(LibraryAction::PlayEpisode(index));
+                    }
+                }
+            });
+        ui.add_space(18.0);
+        widgets::section_header(ui, "Obserwowane podcasty", None);
+        ui.add_space(8.0);
     }
 
     if data.filter == LibraryFilter::Local {

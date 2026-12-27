@@ -45,7 +45,7 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 | Widok albumu (typ, rok, wytwórnia, prawa autorskie) | ✅ |
 | Widok artysty (popularne, dyskografia, „O artyście”, **Obserwuj**) | ✅ |
 | Widok podcastu z listą odcinków | ✅ |
-| Filtr „Podcasty” w bibliotece | ✅ |
+| Filtr „Podcasty” w bibliotece + „Zapisane odcinki” (klik = graj) | ✅ |
 | Filtr „Lokalne” — własne pliki audio z folderów (mp3/flac/ogg/wav) | ✅ |
 | Menu kontekstowe wiersza (graj, dodaj do kolejki, polub, przejdź do albumu/artysty) | ✅ |
 | Sortowanie biblioteki (ostatnio dodane / alfabetycznie / twórca) | ✅ |

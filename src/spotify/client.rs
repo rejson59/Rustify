@@ -393,13 +393,10 @@ impl Spotify {
         )
     }
 
-    /// Ids of the episodes in "Twoja biblioteka".
-    pub fn saved_episode_ids(&self) -> ApiResult<Vec<String>> {
-        let episodes: Vec<SavedEpisode> = self.get_paged("/me/episodes")?;
-        Ok(episodes
-            .into_iter()
-            .filter_map(|item| item.episode.and_then(|episode| episode.id))
-            .collect())
+    /// The episodes saved to "Twoja biblioteka", newest first.
+    pub fn saved_episodes(&self) -> ApiResult<Vec<Episode>> {
+        let saved: Vec<SavedEpisode> = self.get_paged("/me/episodes")?;
+        Ok(saved.into_iter().filter_map(|item| item.episode).collect())
     }
 
     pub fn show(&self, id: &str) -> ApiResult<Show> {

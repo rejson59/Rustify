@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use crate::lyrics::Lyrics;
 use crate::spotify::models::{
-    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Show, Track,
+    Album, Artist, Device, Episode, PlaybackState, Playlist, SearchResults, Show, Track,
 };
 
 // ------------------------------------------------------------------ navigation
@@ -433,6 +433,8 @@ pub struct Library {
     pub shows: Vec<Show>,
     pub show_details: HashMap<String, Show>,
     pub liked: Option<Vec<Track>>,
+    /// Episodes saved to the library ("Zapisane odcinki" in the Podcasty filter).
+    pub saved_episodes: Vec<Episode>,
     /// "Utwory lokalne" — scanned from the user's own folders.
     pub local_tracks: Vec<Track>,
     pub local_scanning: bool,

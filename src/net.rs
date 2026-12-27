@@ -9,7 +9,8 @@ use crate::lyrics::Lyrics;
 
 use crate::spotify::auth::StoredToken;
 use crate::spotify::{
-    Album, Artist, Device, PlaybackState, Playlist, SearchResults, Show, Track, UserProfile,
+    Album, Artist, Device, Episode, PlaybackState, Playlist, SearchResults, Show, Track,
+    UserProfile,
 };
 
 #[derive(Debug)]
@@ -39,8 +40,8 @@ pub enum Event {
     Shows(Vec<Show>),
     NewReleases(Vec<Album>),
     Show(Box<Show>),
-    /// Ids of the episodes saved to the user's library.
-    SavedEpisodes(Vec<String>),
+    /// Episodes saved to the user's library.
+    SavedEpisodes(Vec<Episode>),
     /// Lyrics for a track id: `None` lines mean "no entry", `Err` a failed lookup.
     Lyrics(String, Result<Lyrics, String>),
     /// "Utwory lokalne" finished scanning.
