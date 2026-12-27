@@ -87,28 +87,28 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
 
     // ---- big cover -------------------------------------------------------
     if !data.lyrics_visible {
-    let width = ui.available_width();
-    let available = (ui.available_height() - 300.0).max(110.0);
-    let art_size = width.min(available).max(110.0);
-    let (art_rect, art_response) =
-        ui.allocate_exact_size(egui::vec2(width, art_size), egui::Sense::click());
-    if art_response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text("Pełny widok")
-        .clicked()
-    {
-        action = Some(NowPlayingAction::Expand);
-    }
-    widgets::paint_cover(
-        ui.painter(),
-        art_rect,
-        track.art().as_deref(),
-        &track.name,
-        8.0,
-        Some(ui),
-    );
+        let width = ui.available_width();
+        let available = (ui.available_height() - 300.0).max(110.0);
+        let art_size = width.min(available).max(110.0);
+        let (art_rect, art_response) =
+            ui.allocate_exact_size(egui::vec2(width, art_size), egui::Sense::click());
+        if art_response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Pełny widok")
+            .clicked()
+        {
+            action = Some(NowPlayingAction::Expand);
+        }
+        widgets::paint_cover(
+            ui.painter(),
+            art_rect,
+            track.art().as_deref(),
+            &track.name,
+            8.0,
+            Some(ui),
+        );
 
-    ui.add_space(12.0);
+        ui.add_space(12.0);
     }
 
     // ---- title / artist / like ------------------------------------------
