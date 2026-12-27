@@ -18,6 +18,47 @@ use crate::spotify::Spotify;
 /// The name Spotify shows in its device picker.
 pub const DEVICE_NAME: &str = "Rustify";
 
+/// Playback preferences. Changing them rebuilds the player in place (Spotify
+/// also keeps playing at the new quality after a short hiccup).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Quality {
+    /// 96, 160 or 320 kbps.
+    pub bitrate: u16,
+    /// Spotify's "Wyrównywanie głośności".
+    pub normalise: bool,
+    /// Gapless playback.
+    pub gapless: bool,
+}
+
+impl Default for Quality {
+    fn default() -> Self {
+        Self {
+            bitrate: 160,
+            normalise: true,
+            gapless: true,
+        }
+    }
+}
+
+/// The UI's line to the audio thread: `set_quality` pushes new preferences.
+#[derive(Clone, Default)]
+pub struct Handle {
+    #[cfg(feature = "local-playback")]
+    tx: Option<tokio::sync::watch::Sender<Quality>>,
+}
+
+impl Handle {
+    pub fn set_quality(&self, quality: Quality) {
+        #[cfg(feature = "local-playback")]
+        if let Some(tx) = &self.tx {
+            // The receiver only goes away when the app is closing.
+            let _ = tx.send(quality);
+        }
+        #[cfg(not(feature = "local-playback"))]
+        let _ = quality;
+    }
+}
+
 #[cfg(feature = "local-playback")]
 mod imp {
     use std::time::Duration;
@@ -27,14 +68,15 @@ mod imp {
     use librespot::core::config::{DeviceType, SessionConfig};
     use librespot::core::session::Session;
     use librespot::playback::audio_backend;
-    use librespot::playback::config::{AudioFormat, PlayerConfig};
+    use librespot::playback::config::{AudioFormat, Bitrate, PlayerConfig};
     use librespot::playback::mixer::{self, MixerConfig};
     use librespot::playback::player::Player;
 
     use super::*;
 
     /// Start the Connect device on a background thread.
-    pub fn spawn(spotify: Arc<Spotify>, net: Net) {
+    pub fn spawn(spotify: Arc<Spotify>, net: Net, quality: Quality) -> Handle {
+        let (tx, rx) = tokio::sync::watch::channel(quality);
         std::thread::spawn(move || {
             let runtime = match tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
@@ -50,11 +92,13 @@ mod imp {
                 }
             };
 
-            runtime.block_on(run(spotify, net));
+            runtime.block_on(run(spotify, net, rx));
         });
+
+        Handle { tx: Some(tx) }
     }
 
-    async fn run(spotify: Arc<Spotify>, net: Net) {
+    async fn run(spotify: Arc<Spotify>, net: Net, mut quality_rx: tokio::sync::watch::Receiver<Quality>) {
         let Some(mixer_fn) = mixer::find(None) else {
             net.send(Event::LocalDevice(Err(
                 "Brak miksera audio w tej kompilacji.".to_string(),
@@ -113,7 +157,7 @@ mod imp {
             };
 
             let player = Player::new(
-                PlayerConfig::default(),
+                player_config(*quality_rx.borrow_and_update()),
                 session.clone(),
                 mixer.get_soft_volume(),
                 move || backend(None, AudioFormat::default()),
@@ -143,6 +187,13 @@ mod imp {
                     tokio::select! {
                         _ = task => {}
                         _ = watch_session(session.clone()) => {}
+                        // New bitrate / normalisation: rebuild Player + Spirc with
+                        // the same session, so playback continues at the new quality.
+                        result = quality_rx.changed() => {
+                            if result.is_err() {
+                                return;
+                            }
+                        }
                     }
 
                     drop(spirc);
@@ -162,6 +213,18 @@ mod imp {
         }
     }
 
+    fn player_config(quality: Quality) -> PlayerConfig {
+        let mut config = PlayerConfig::default();
+        config.bitrate = match quality.bitrate {
+            96 => Bitrate::Bitrate96,
+            320 => Bitrate::Bitrate320,
+            _ => Bitrate::Bitrate160,
+        };
+        config.normalisation = quality.normalise;
+        config.gapless = quality.gapless;
+        config
+    }
+
     /// Finish when the session becomes invalid (token expired after ~1 hour).
     async fn watch_session(session: Session) {
         loop {
@@ -178,10 +241,11 @@ pub use imp::spawn;
 
 /// Build without `local-playback`: the UI still works as a remote control.
 #[cfg(not(feature = "local-playback"))]
-pub fn spawn(_spotify: Arc<Spotify>, net: Net) {
+pub fn spawn(_spotify: Arc<Spotify>, net: Net, _quality: Quality) -> Handle {
     net.send(Event::LocalDevice(Err(
         "Ta kompilacja nie ma lokalnego odtwarzania (--no-default-features).".to_string(),
     )));
+    Handle::default()
 }
 
 /// Spotify derives the Connect device id from the device name; a stable hash of

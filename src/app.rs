@@ -70,6 +70,8 @@ pub struct Rustify {
     focus_search: bool,
     /// Local playback status (`None` = not started, e.g. demo mode).
     local_audio: Option<LocalAudio>,
+    /// Line to the audio thread (bitrate, normalisation).
+    audio: crate::audio::Handle,
     /// Live search: query we last asked for, and when the user stopped typing.
     search_last_typed: Option<Instant>,
     search_pending: String,
@@ -121,6 +123,7 @@ impl Rustify {
             show_new_playlist: false,
             focus_search: false,
             local_audio: None,
+            audio: crate::audio::Handle::default(),
             search_last_typed: None,
             search_pending: String::new(),
             settings_client_id: config.client_id().unwrap_or_default(),
@@ -173,7 +176,15 @@ impl Rustify {
             return;
         };
         self.local_audio = Some(LocalAudio::Starting);
-        crate::audio::spawn(spotify, self.net.clone());
+        self.audio = crate::audio::spawn(spotify, self.net.clone(), self.audio_quality());
+    }
+
+    fn audio_quality(&self) -> crate::audio::Quality {
+        crate::audio::Quality {
+            bitrate: self.config.bitrate,
+            normalise: self.config.normalise,
+            gapless: self.config.gapless,
+        }
     }
 
     /// The device our play commands should target: the active device if there is
@@ -2728,6 +2739,7 @@ impl Rustify {
         let mut copy: Option<String> = None;
         let mut play_here = false;
         let mut retry_audio = false;
+        let mut quality_changed = false;
 
         egui::Window::new("Ustawienia")
             .open(&mut open)
@@ -2883,6 +2895,38 @@ impl Rustify {
                     }
                 }
 
+                ui.add_space(10.0);
+                ui.label(
+                    RichText::new("Jakość dźwięku")
+                        .size(11.5)
+                        .strong()
+                        .color(theme::TEXT_FAINT),
+                );
+                let mut bitrate = self.config.bitrate;
+                ui.horizontal(|ui| {
+                    for (value, label) in [
+                        (96u16, "Niska 96 kbps"),
+                        (160, "Normalna 160"),
+                        (320, "Bardzo wysoka 320"),
+                    ] {
+                        if ui.radio_value(&mut bitrate, value, label).changed() {
+                            self.config.bitrate = bitrate;
+                            quality_changed = true;
+                        }
+                    }
+                });
+
+                ui.add_space(4.0);
+                if ui
+                    .checkbox(&mut self.config.normalise, "Wyrównywanie głośności")
+                    .changed()
+                {
+                    quality_changed = true;
+                }
+                if ui.checkbox(&mut self.config.gapless, "Gapless").changed() {
+                    quality_changed = true;
+                }
+
                 ui.add_space(12.0);
                 widgets::divider(ui);
                 ui.add_space(8.0);
@@ -2913,6 +2957,10 @@ impl Rustify {
         }
         if retry_audio {
             self.start_local_audio();
+        }
+        if quality_changed {
+            self.config.save();
+            self.audio.set_quality(self.audio_quality());
         }
     }
 

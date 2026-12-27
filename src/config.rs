@@ -27,6 +27,23 @@ pub struct Config {
     /// Set once the user saw (and dismissed) the welcome screen.
     #[serde(default)]
     pub seen_welcome: bool,
+    /// Local playback bitrate: 96 (niska), 160 (normalna) or 320 (bardzo wysoka).
+    #[serde(default = "default_bitrate")]
+    pub bitrate: u16,
+    /// Volume normalisation, like Spotify's "Wyrównywanie głośności".
+    #[serde(default = "default_true")]
+    pub normalise: bool,
+    /// Gapless playback.
+    #[serde(default = "default_true")]
+    pub gapless: bool,
+}
+
+fn default_bitrate() -> u16 {
+    160
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_port() -> u16 {
@@ -45,6 +62,9 @@ impl Default for Config {
             volume: 0.7,
             token: None,
             seen_welcome: false,
+            bitrate: 160,
+            normalise: true,
+            gapless: true,
         }
     }
 }

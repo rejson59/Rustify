@@ -78,6 +78,9 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
   Spotify Connect („Rustify”, typ Computer); klik w utwór gra od razu tutaj, bez otwierania
   oficjalnej aplikacji. Głośność, pauza, next i kolejka idą przez Web API do tego urządzenia,
   a postęp jest wygładzany lokalnie między odpytaniami API.
+- **Jakość dźwięku jak w Spotify** — Niska 96 / Normalna 160 / Bardzo wysoka 320 kbps,
+  wyrównywanie głośności i gapless w Ustawieniach; zmiana działa od razu (odtwarzacz
+  przebudowuje się w miejscu, bez restartu aplikacji).
 - **Pilot do reszty** — telefon, głośnik, konsola: z listy urządzeń przeniesiesz odtwarzanie
   tam iz powrotem; „Odtwarzaj tutaj” w ustawieniach wraca na komputer.
 - **Tryb demo** — pełny interfejs na wymyślonych danych (playlisty, albumy, artyści), bez konta.
@@ -94,7 +97,7 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 - [x] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
 - [ ] Zmiana nazwy i opisu playlisty z UI (`PUT /playlists/{id}` jest już w kliencie)
 - [ ] Profil użytkownika jako widok, teksty piosenek, canvas
-- [ ] Tryb offline i ustawienia jakości dźwięku
+- [ ] Tryb offline (pobieranie utworów na dysk)
 - [ ] Pełne animacje i przesuwane panele (egui rysuje „twardo”)
 - [ ] Pamiętanie rozmiaru okna i ostatniego widoku
 - [ ] Wersje w Releases (instalator Windows, AppImage, `.tar.gz`)
