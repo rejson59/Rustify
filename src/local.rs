@@ -978,12 +978,10 @@ mod tests {
         let mut meta = vec![0u8; 4]; // version + flags
         meta.extend_from_slice(&mp4_box(b"ilst", &ilst));
 
-        let mut udta = mp4_box(b"meta", &meta);
-        let mut moov = Vec::new();
-        moov.append(&mut udta);
+        let udta = mp4_box(b"udta", &mp4_box(b"meta", &meta));
 
         let mut data = mp4_box(b"ftyp", b"M4A ");
-        data.extend_from_slice(&mp4_box(b"moov", &moov));
+        data.extend_from_slice(&mp4_box(b"moov", &udta));
 
         let tags = parse_mp4(&data).expect("m4a tags");
         assert_eq!(tags.title.as_deref(), Some("Miasto"));
