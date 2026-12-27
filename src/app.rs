@@ -91,6 +91,8 @@ pub struct Rustify {
     library_query: String,
     /// "Szukaj w playliście" text (shared by the playlist pages).
     playlist_filter: String,
+    /// "Sortuj według" for the playlist rows.
+    playlist_sort: crate::state::PlaylistSort,
     /// Help overlay with the keyboard shortcuts.
     show_shortcuts: bool,
     /// Full-screen "now playing" takeover.
@@ -158,6 +160,7 @@ impl Rustify {
             rename: None,
             library_query: String::new(),
             playlist_filter: String::new(),
+            playlist_sort: crate::state::PlaylistSort::default(),
             show_shortcuts: false,
             show_full_player: false,
             lyrics: crate::state::LyricsState::default(),
@@ -881,6 +884,7 @@ impl Rustify {
             && !matches!(self.nav.current(), View::Playlist(_) | View::Liked);
         if playlist_changed {
             self.playlist_filter.clear();
+            self.playlist_sort = crate::state::PlaylistSort::default();
         }
         self.nav.open(view);
         self.load_current_view();
@@ -2611,6 +2615,7 @@ impl Rustify {
                                     playlists: &my_playlists,
                                     editable: false,
                                     filter: &mut self.playlist_filter,
+                                sort: self.playlist_sort,
                                 },
                             );
                         } else {
@@ -2636,6 +2641,7 @@ impl Rustify {
                                         playlists: &my_playlists,
                                         editable: editable,
                                         filter: &mut self.playlist_filter,
+                                sort: self.playlist_sort,
                                     },
                                 );
                             }
@@ -2846,6 +2852,7 @@ impl Rustify {
                 }
                 _ => {}
             },
+            Some(playlist::PlaylistAction::SetSort(sort)) => self.playlist_sort = sort,
             Some(playlist::PlaylistAction::Rename) => {
                 if let View::Playlist(id) = &view {
                     if let Some(playlist) = self.library.playlist(id).cloned() {

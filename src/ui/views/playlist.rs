@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use eframe::egui::{self, RichText};
 
 use crate::spotify::models::{format_total, Playlist};
+use crate::state::PlaylistSort;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Hero, Icon, TrackAction, TrackTable};
 
@@ -20,6 +21,8 @@ pub struct PlaylistData<'a> {
     pub editable: bool,
     /// "Szukaj w playliście" box.
     pub filter: &'a mut String,
+    /// "Sortuj według" for the rows.
+    pub sort: PlaylistSort,
 }
 
 pub enum PlaylistAction {
@@ -41,6 +44,8 @@ pub enum PlaylistAction {
     },
     /// Open the "Zmień nazwę" dialog.
     Rename,
+    /// Change the row order ("Sortuj według").
+    SetSort(PlaylistSort),
 }
 
 pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction> {
@@ -57,7 +62,7 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
     // "Szukaj w playliście": rows are filtered but actions keep the original
     // positions, so playing, removing and liking still hit the right track.
     let needle = data.filter.trim().to_lowercase();
-    let visible: Vec<usize> = if needle.is_empty() {
+    let mut visible: Vec<usize> = if needle.is_empty() {
         (0..all.len()).collect()
     } else {
         all.iter()
@@ -70,7 +75,20 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
             .map(|(index, _)| index)
             .collect()
     };
-    let filtered = needle.is_empty();
+    match data.sort {
+        PlaylistSort::Custom => {}
+        PlaylistSort::Title => visible.sort_by_cached_key(|index| all[*index].name.to_lowercase()),
+        PlaylistSort::Artist => {
+            visible.sort_by_cached_key(|index| all[*index].artists_line().to_lowercase())
+        }
+        PlaylistSort::Album => {
+            visible.sort_by_cached_key(|index| all[*index].album_name().to_lowercase())
+        }
+        PlaylistSort::Added => {
+            visible.sort_by(|a, b| added_all[*b].cmp(&added_all[*a]))
+        }
+    }
+    let filtered = needle.is_empty() && data.sort == PlaylistSort::Custom;
     let tracks: Vec<_> = visible.iter().map(|index| all[*index].clone()).collect();
     let added: Vec<String> = visible
         .iter()
@@ -162,11 +180,31 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
     ui.add_space(10.0);
 
     if all.len() > 8 || !data.filter.is_empty() {
-        ui.add(
-            egui::TextEdit::singleline(data.filter)
-                .hint_text("Szukaj w playliście")
-                .desired_width(260.0),
-        );
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(data.filter)
+                    .hint_text("Szukaj w playliście")
+                    .desired_width(260.0),
+            );
+            ui.add_space(4.0);
+            let label = format!("↕ {}", data.sort.label());
+            let sort = widgets::pill(ui, &label, data.sort != PlaylistSort::Custom);
+            let _ = egui::Popup::menu(&sort).show(|ui| {
+                for option in PlaylistSort::ALL {
+                    if ui
+                        .button(if option == data.sort {
+                            format!("• {}", option.label())
+                        } else {
+                            option.label().to_string()
+                        })
+                        .clicked()
+                    {
+                        action = Some(PlaylistAction::SetSort(option));
+                        ui.close();
+                    }
+                }
+            });
+        });
         ui.add_space(8.0);
     }
 
@@ -204,7 +242,7 @@ pub fn show(ui: &mut egui::Ui, data: PlaylistData<'_>) -> Option<PlaylistAction>
         dense: false,
         playlists: data.playlists,
         own_playlist: data.editable,
-        reorderable: data.editable && filtered,
+        reorderable: data.editable && filtered && data.sort == PlaylistSort::Custom,
     };
 
     widgets::track_table_header(ui, &table);

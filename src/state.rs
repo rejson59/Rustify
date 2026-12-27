@@ -288,6 +288,39 @@ pub enum LibraryFilter {
     Local,
 }
 
+/// How the rows of a playlist are ordered (Spotify's "Sortuj według").
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlaylistSort {
+    /// The order Spotify itself stores (drag & drop order).
+    #[default]
+    Custom,
+    Title,
+    Artist,
+    Album,
+    /// Newest addition first.
+    Added,
+}
+
+impl PlaylistSort {
+    pub fn label(self) -> &'static str {
+        match self {
+            PlaylistSort::Custom => "Własna kolejność",
+            PlaylistSort::Title => "Tytuł",
+            PlaylistSort::Artist => "Artysta",
+            PlaylistSort::Album => "Album",
+            PlaylistSort::Added => "Data dodania",
+        }
+    }
+
+    pub const ALL: [PlaylistSort; 5] = [
+        PlaylistSort::Custom,
+        PlaylistSort::Title,
+        PlaylistSort::Artist,
+        PlaylistSort::Album,
+        PlaylistSort::Added,
+    ];
+}
+
 /// How "Twoja biblioteka" is ordered (Spotify's "Ostatnio dodane / Alfabetycznie / Twórca").
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LibrarySort {
