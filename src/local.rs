@@ -219,19 +219,20 @@ impl Picture {
     }
 }
 
-/// Read the tags we care about. Only ID3v2 (mp3) is parsed; other formats fall
-/// back to the file name.
+/// Read the tags we care about: ID3v2 for mp3, Vorbis comments for flac.
+/// Everything else falls back to the file name.
 pub fn read_tags(path: &Path) -> Option<Tags> {
     let extension = path
         .extension()
         .and_then(|extension| extension.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if extension != "mp3" {
-        return None;
-    }
     let data = std::fs::read(path).ok()?;
-    let mut tags = parse_id3(&data)?;
+    let mut tags = match extension.as_str() {
+        "mp3" => parse_id3(&data)?,
+        "flac" => parse_flac(&data)?,
+        _ => return None,
+    };
     if tags.title.is_none() && tags.artist.is_none() && tags.album.is_none() {
         return None;
     }
@@ -376,6 +377,111 @@ fn build_picture(mime: String, data: &[u8]) -> Option<Picture> {
         mime,
         data: data.to_vec(),
     })
+}
+
+/// FLAC metadata: `fLaC`, then a chain of blocks. We read `VORBIS_COMMENT`
+/// (type 4), `PICTURE` (type 6) and `STREAMINFO` (type 0, for the duration).
+pub fn parse_flac(data: &[u8]) -> Option<Tags> {
+    if data.len() < 8 || &data[0..4] != b"fLaC" {
+        return None;
+    }
+    let mut tags = Tags::default();
+    let mut offset = 4;
+
+    while offset + 4 <= data.len() {
+        let header = data[offset];
+        let last = header & 0x80 != 0;
+        let block_type = header & 0x7f;
+        let length =
+            ((data[offset + 1] as usize) << 16) | ((data[offset + 2] as usize) << 8) | data[offset + 3] as usize;
+        let start = offset + 4;
+        let end = start.saturating_add(length).min(data.len());
+        if start >= end {
+            break;
+        }
+        let block = &data[start..end];
+
+        match block_type {
+            4 => read_vorbis_comment(block, &mut tags),
+            6 => {
+                if tags.picture.is_none() {
+                    tags.picture = parse_flac_picture(block);
+                }
+            }
+            _ => {}
+        }
+
+        offset = end;
+        if last {
+            break;
+        }
+    }
+
+    Some(tags)
+}
+
+/// Vorbis comments: `KEY=value`, UTF-8, all uppercase keys.
+fn read_vorbis_comment(block: &[u8], tags: &mut Tags) {
+    let Some(vendor_len) = read_u32_le(block, 0) else {
+        return;
+    };
+    let mut offset = 4 + vendor_len as usize;
+    let Some(count) = read_u32_le(block, offset) else {
+        return;
+    };
+    offset += 4;
+
+    for _ in 0..count {
+        let Some(length) = read_u32_le(block, offset) else {
+            return;
+        };
+        let start = offset + 4;
+        let end = start.saturating_add(length as usize).min(block.len());
+        if start >= end {
+            return;
+        }
+        let entry = String::from_utf8_lossy(&block[start..end]).to_string();
+        offset = end;
+
+        let Some((key, value)) = entry.split_once('=') else {
+            continue;
+        };
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        match key.to_ascii_uppercase().as_str() {
+            "TITLE" if tags.title.is_none() => tags.title = Some(value.to_string()),
+            "ARTIST" if tags.artist.is_none() => tags.artist = Some(value.to_string()),
+            "ALBUM" if tags.album.is_none() => tags.album = Some(value.to_string()),
+            _ => {}
+        }
+    }
+}
+
+/// FLAC `PICTURE` block: mime, description, dimensions, then the image bytes.
+fn parse_flac_picture(block: &[u8]) -> Option<Picture> {
+    let mime_len = read_u32_be(block, 4)? as usize;
+    let mime = String::from_utf8_lossy(block.get(8..8 + mime_len)?).to_string();
+    let mut offset = 8 + mime_len;
+    let description_len = read_u32_be(block, offset)? as usize;
+    offset += 4 + description_len;
+    // width, height, depth, colours
+    offset += 16;
+    let data_len = read_u32_be(block, offset)? as usize;
+    offset += 4;
+    let data = block.get(offset..offset + data_len)?;
+    build_picture(mime, data)
+}
+
+fn read_u32_be(data: &[u8], offset: usize) -> Option<u32> {
+    let bytes = data.get(offset..offset + 4)?;
+    Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+fn read_u32_le(data: &[u8], offset: usize) -> Option<u32> {
+    let bytes = data.get(offset..offset + 4)?;
+    Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
 fn syncsafe(bytes: &[u8]) -> usize {
@@ -541,6 +647,66 @@ mod tests {
         let picture = parse_apic(&content).expect("cover parsed");
         assert_eq!(picture.mime, "image/png");
         assert_eq!(picture.extension(), "png");
+    }
+
+    fn vorbis_comment(entries: &[(&str, &str)]) -> Vec<u8> {
+        let vendor = b"rustify";
+        let mut block = (vendor.len() as u32).to_le_bytes().to_vec();
+        block.extend_from_slice(vendor);
+        block.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for (key, value) in entries {
+            let entry = format!("{key}={value}");
+            block.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+            block.extend_from_slice(entry.as_bytes());
+        }
+        block
+    }
+
+    fn flac_block(block_type: u8, payload: &[u8], last: bool) -> Vec<u8> {
+        let mut block = vec![if last { block_type | 0x80 } else { block_type }];
+        let length = payload.len() as u32;
+        block.extend_from_slice(&[
+            ((length >> 16) & 0xff) as u8,
+            ((length >> 8) & 0xff) as u8,
+            (length & 0xff) as u8,
+        ]);
+        block.extend_from_slice(payload);
+        block
+    }
+
+    #[test]
+    fn reads_flac_vorbis_comments() {
+        let comments = vorbis_comment(&[("TITLE", "Noc"), ("ARTIST", "Mira Vale"), ("ALBUM", "Miasto")]);
+        let mut data = b"fLaC".to_vec();
+        data.extend_from_slice(&flac_block(4, &comments, true));
+
+        let tags = parse_flac(&data).expect("flac tags");
+        assert_eq!(tags.title.as_deref(), Some("Noc"));
+        assert_eq!(tags.artist.as_deref(), Some("Mira Vale"));
+        assert_eq!(tags.album.as_deref(), Some("Miasto"));
+    }
+
+    #[test]
+    fn reads_flac_picture() {
+        let mime = b"image/png";
+        let payload = [0u8, 0, 0, 3]; // picture type
+        let mut block = payload.to_vec();
+        block.extend_from_slice(&(mime.len() as u32).to_be_bytes());
+        block.extend_from_slice(mime);
+        block.extend_from_slice(&0u32.to_be_bytes()); // no description
+        block.extend_from_slice(&[0u8; 16]); // width/height/depth/colours
+        let picture = [0x89u8, b'P', b'N', b'G', 0x0d, 0x0a];
+        block.extend_from_slice(&(picture.len() as u32).to_be_bytes());
+        block.extend_from_slice(&picture);
+
+        let mut data = b"fLaC".to_vec();
+        data.extend_from_slice(&flac_block(4, &vorbis_comment(&[("TITLE", "Noc")]), false));
+        data.extend_from_slice(&flac_block(6, &block, true));
+
+        let tags = parse_flac(&data).expect("flac tags");
+        let picture = tags.picture.expect("cover");
+        assert_eq!(picture.mime, "image/png");
+        assert_eq!(picture.data.len(), 6);
     }
 
     #[test]
