@@ -313,12 +313,12 @@ impl Spotify {
 
     /// Follow / unfollow a podcast (`PUT`/`DELETE /me/shows`).
     pub fn set_show_followed(&self, id: &str, followed: bool) -> ApiResult<()> {
-        let method = if followed { Method::PUT } else { Method::DELETE };
-        self.send(
-            method,
-            &format!("/me/shows?ids={}", auth::encode(id)),
-            None,
-        )
+        let method = if followed {
+            Method::PUT
+        } else {
+            Method::DELETE
+        };
+        self.send(method, &format!("/me/shows?ids={}", auth::encode(id)), None)
     }
 
     /// Save / remove a single episode (`PUT`/`DELETE /me/episodes`).

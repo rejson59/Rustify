@@ -1383,7 +1383,9 @@ impl Rustify {
             self.library.followed_show_ids.insert(id.to_string());
         } else {
             self.library.followed_show_ids.remove(id);
-            self.library.shows.retain(|show| show.id.as_deref() != Some(id));
+            self.library
+                .shows
+                .retain(|show| show.id.as_deref() != Some(id));
         }
 
         if self.demo {
