@@ -78,6 +78,8 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
   albo wyników szukania), „Usuń z playlisty” i przeciąganie wierszy, żeby zmienić kolejność
   (prawdziwe `POST` / `DELETE` / `PUT /playlists/{id}/tracks`, z optymistycznym UI), plus
   zmiana nazwy, opisu i widoczności playlisty — publiczna albo prywatna (`PUT /playlists/{id}`).
+  Wiersz można też przeciągnąć na playlistę w bibliotece (albo na „Polubione utwory”), żeby dodać
+  go tam jednym ruchem — tak jak w oryginale.
 - **Biblioteka** — sortowanie (ostatnio dodane / alfabetycznie / twórca), tworzenie playlisty
   z „＋”, obserwowanie artystów i zapisywanie albumów jednym kliknięciem (prawdziwe
   `PUT /me/following`, `PUT /me/albums`).

@@ -2221,6 +2221,10 @@ impl Rustify {
         let query = self.library_query.trim().to_lowercase();
         let matches_query = |name: &str| query.is_empty() || name.to_lowercase().contains(&query);
 
+        // Rows dragged out of the content area onto a sidebar playlist.
+        let mut drop_on_playlist: Option<(String, Track)> = None;
+        let mut drop_on_liked: Option<Track> = None;
+
         let rows_height = (ui.available_height() - 12.0).max(120.0);
         egui::ScrollArea::vertical()
             .max_height(rows_height)
@@ -2235,8 +2239,8 @@ impl Rustify {
                         .map(|tracks| tracks.len())
                         .unwrap_or(0);
 
-                    if matches_query("Polubione utwory")
-                        && widgets::library_item(
+                    if matches_query("Polubione utwory") {
+                        let row = widgets::library_item(
                             ui,
                             "Polubione utwory",
                             &format!("Playlista • {liked_count} utworów"),
@@ -2244,10 +2248,23 @@ impl Rustify {
                             "Polubione utwory",
                             false,
                             liked_selected,
-                        )
-                        .clicked()
-                    {
-                        navigate = Some(View::Liked);
+                        );
+                        if row.clicked() {
+                            navigate = Some(View::Liked);
+                        }
+                        if row
+                            .dnd_hover_payload::<widgets::DraggedTrack>()
+                            .is_some()
+                        {
+                            ui.painter().rect_filled(
+                                row.rect,
+                                CornerRadius::same(8),
+                                theme::alpha(theme::GREEN, 0.22),
+                            );
+                        }
+                        if let Some(payload) = row.dnd_release_payload::<widgets::DraggedTrack>() {
+                            drop_on_liked = Some(payload.track.clone());
+                        }
                     }
 
                     for playlist in self
@@ -2258,7 +2275,7 @@ impl Rustify {
                     {
                         let selected = current.is_playlist(&playlist.id);
                         let art = playlist.art();
-                        if widgets::library_item(
+                        let row = widgets::library_item(
                             ui,
                             &playlist.name,
                             &format!("Playlista • {}", playlist.owner.name()),
@@ -2266,10 +2283,22 @@ impl Rustify {
                             &playlist.name,
                             false,
                             selected,
-                        )
-                        .clicked()
-                        {
+                        );
+                        if row.clicked() {
                             navigate = Some(View::Playlist(playlist.id.clone()));
+                        }
+                        if row
+                            .dnd_hover_payload::<widgets::DraggedTrack>()
+                            .is_some()
+                        {
+                            ui.painter().rect_filled(
+                                row.rect,
+                                CornerRadius::same(8),
+                                theme::alpha(theme::GREEN, 0.22),
+                            );
+                        }
+                        if let Some(payload) = row.dnd_release_payload::<widgets::DraggedTrack>() {
+                            drop_on_playlist = Some((playlist.id.clone(), payload.track.clone()));
                         }
                     }
 
@@ -2441,6 +2470,18 @@ impl Rustify {
                 }
             });
 
+        if let Some(track) = drop_on_liked {
+            if !self
+                .library
+                .liked_ids()
+                .contains(track.id.as_deref().unwrap_or_default())
+            {
+                self.toggle_like_track(&track);
+            }
+        }
+        if let Some((playlist_id, track)) = drop_on_playlist {
+            self.add_track_to_playlist(&playlist_id, &track);
+        }
         if let Some(view) = navigate {
             self.navigate(view);
         }

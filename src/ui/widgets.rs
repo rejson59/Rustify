@@ -49,6 +49,15 @@ pub enum Icon {
     Spotify,
 }
 
+/// What a dragged track row carries: the row index (for reordering) and the
+/// track itself, so drop targets outside the table (the sidebar playlists) can
+/// use it without knowing which view the drag started in.
+#[derive(Clone)]
+pub struct DraggedTrack {
+    pub index: usize,
+    pub track: Track,
+}
+
 /// An eased `0..=1` value for a hover state, so hovers fade instead of popping.
 fn hover_t(ui: &Ui, response: &Response, hovered: bool) -> f32 {
     ui.ctx()
@@ -1184,11 +1193,10 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
     let art_size = if table.dense { 36.0 } else { 40.0 };
 
     for (index, track) in tracks.iter().enumerate() {
-        let sense = if table.reorderable {
-            Sense::click_and_drag()
-        } else {
-            Sense::click()
-        };
+        // Every row is draggable: dropping one on a playlist in the sidebar adds
+        // it there, exactly like Spotify. Reordering additionally needs
+        // `table.reorderable`.
+        let sense = Sense::click_and_drag();
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_height), sense);
         let hovered = response.hovered();
         let is_current = table
@@ -1446,13 +1454,16 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
         let _ = egui::Popup::menu(&more_response).show(|ui| menu(ui, &mut action));
         let _ = response.context_menu(|ui| menu(ui, &mut action));
 
-        // --- drag & drop reordering ----------------------------------------
-        if !table.reorderable {
-            continue;
+        // --- drag & drop ---------------------------------------------------
+        if response.drag_started() {
+            response.dnd_set_drag_payload(DraggedTrack {
+                index,
+                track: track.clone(),
+            });
         }
 
-        if response.drag_started() {
-            response.dnd_set_drag_payload(index);
+        if !table.reorderable {
+            continue;
         }
 
         let pointer_y = ui
@@ -1467,8 +1478,8 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
         };
 
         // Where the dragged row would land — draw the same green line Spotify does.
-        if let Some(payload) = response.dnd_hover_payload::<usize>() {
-            let from = *payload;
+        if let Some(payload) = response.dnd_hover_payload::<DraggedTrack>() {
+            let from = payload.index;
             if insert_at != from && insert_at != from + 1 {
                 let y = if insert_at > index {
                     rect.bottom()
@@ -1485,8 +1496,8 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
             }
         }
 
-        if let Some(payload) = response.dnd_release_payload::<usize>() {
-            let from = *payload;
+        if let Some(payload) = response.dnd_release_payload::<DraggedTrack>() {
+            let from = payload.index;
             if insert_at != from && insert_at != from + 1 {
                 action = Some(TrackAction::MoveTrack { from, insert_at });
             }

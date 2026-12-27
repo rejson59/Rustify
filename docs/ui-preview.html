@@ -248,6 +248,7 @@
   <button data-target="artist">Artysta</button>
   <button data-target="podcast">Podcast</button>
   <button data-target="library">Biblioteka</button>
+  <button data-target="lyrics">Tekst utworu</button>
 </div>
 
 <div class="app">
@@ -282,6 +283,7 @@
         <span class="chip">Albumy</span>
         <span class="chip">Artyści</span>
         <span class="chip">Podcasty</span>
+        <span class="chip">Lokalne</span>
       </div>
       <div class="rows">
         <div class="row">
@@ -452,6 +454,13 @@
         </div>
         <div class="table" style="padding-top:0">
           <h3 style="font-size:17px;margin:6px 0 10px">Dyskografia</h3>
+          <div style="display:flex;gap:8px;margin-bottom:12px;font-size:11.5px;color:var(--muted)">
+            <span class="chip active">Wszystko</span>
+            <span class="chip">Albumy</span>
+            <span class="chip">Single i EP-ki</span>
+            <span class="chip">Kompilacje</span>
+            <span class="chip" style="margin-left:auto">↕ Najnowsze</span>
+          </div>
           <div style="display:flex;gap:12px">
             <div style="width:150px"><div class="cover" style="width:150px;height:150px;border-radius:6px;font-size:44px;background:linear-gradient(150deg,#7a3f9d,#1a0f24)">N</div><b style="display:block;margin-top:8px;font-size:13px">Night Drive</b><small style="color:var(--muted);font-size:11px">Album • 2024</small></div>
             <div style="width:150px"><div class="cover" style="width:150px;height:150px;border-radius:6px;font-size:44px;background:linear-gradient(150deg,#2f8f5b,#0b1d13)">M</div><b style="display:block;margin-top:8px;font-size:13px">Moon Static</b><small style="color:var(--muted);font-size:11px">Single • 2022</small></div>
@@ -463,7 +472,8 @@
       <div data-screen="library" style="--hero:#173a26">
         <div class="hero" style="padding-bottom:18px">
           <h1 style="font-size:32px;margin:0">Twoja biblioteka</h1>
-          <div class="facts" style="margin-top:8px">Playlisty • Albumy • Artyści • Podcasty — plus sortowanie: ostatnio dodane / alfabetycznie / twórca</div>
+          <div class="facts" style="margin-top:8px">Playlisty • Albumy • Artyści • Podcasty • Lokalne — sortowanie: ostatnio dodane / alfabetycznie / twórca.
+            Filtr „Podcasty” pokazuje też „Zapisane odcinki”, a „Lokalne” pliki z twoich folderów.</div>
         </div>
         <div class="table">
           <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
@@ -471,6 +481,65 @@
             <div><div class="cover" style="width:100%;height:auto;aspect-ratio:1;border-radius:6px;font-size:42px;background:linear-gradient(150deg,#7a3f9d,#1a0f24)">P</div><b style="display:block;margin-top:8px;font-size:13px">Polski sen</b><small style="color:var(--muted);font-size:11px">Playlista • Rustify</small></div>
             <div><div class="cover" style="width:100%;height:auto;aspect-ratio:1;border-radius:6px;font-size:42px;background:linear-gradient(150deg,#2b4d8f,#0a1220)">N</div><b style="display:block;margin-top:8px;font-size:13px">Night Drive</b><small style="color:var(--muted);font-size:11px">Playlista • Mira Vale</small></div>
             <div><div class="cover" style="width:100%;height:auto;aspect-ratio:1;border-radius:6px;font-size:42px;background:linear-gradient(150deg,#a1453f,#210b0a)">G</div><b style="display:block;margin-top:8px;font-size:13px">Garage Rock Revival</b><small style="color:var(--muted);font-size:11px">Playlista • Nina Ostra</small></div>
+          </div>
+        </div>
+      </div>
+      <!-- ------------------------------------------------- podcast screen -->
+      <div data-screen="podcast" style="--hero:#2a1c4a">
+        <div class="hero" style="display:flex;align-items:flex-end;gap:22px">
+          <div class="cover" style="width:150px;height:150px;font-size:52px;background:linear-gradient(150deg,#5b3f9d,#140a24)">N</div>
+          <div>
+            <div class="kind">Podcast</div>
+            <h1 style="margin:6px 0 10px">Nocne pasmo</h1>
+            <div class="facts">Rustify Studio • 42 odcinki • 2 godz. 10 min</div>
+          </div>
+        </div>
+        <div class="actions">
+          <div class="fab"><svg viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></svg></div>
+          <div class="iconbtn">✓ Obserwujesz</div>
+          <div class="iconbtn">⋯</div>
+        </div>
+        <div class="table">
+          <div class="thead"><span></span><span>ODCINEK</span><span>DATA</span><span style="text-align:right">CZAS</span><span></span></div>
+          <div class="tr"><span class="idx">1</span>
+            <div class="title"><b>Odc. 42 — Dlaczego egui rysuje szybciej niż Electron</b>
+              <small>Rozmowa o tym, ile kosztuje webview i co daje natywny render.</small>
+              <small style="color:var(--green)">Odtworzono 12 min • wznów od 12:04</small></div>
+            <span class="album">21 gru 2026</span><span class="time">48:12</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">2</span>
+            <div class="title"><b>Odc. 41 — Bezpieczne tokeny w aplikacji desktopowej</b>
+              <small>PKCE, loopback i plik z prawami 0600 — bez client secreta.</small></div>
+            <span class="album">14 gru 2026</span><span class="time">41:30</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">3</span>
+            <div class="title"><b>Odc. 40 — Local Files w praktyce</b>
+              <small>ID3v2, Vorbis comments, FLAC PICTURE i M4A atomy — jeden mały czytnik.</small></div>
+            <span class="album">7 gru 2026</span><span class="time">36:05</span><span class="more">⋯</span></div>
+        </div>
+      </div>
+
+      <!-- -------------------------------------------------- lyrics screen -->
+      <div data-screen="lyrics" style="--hero:#12351f">
+        <div class="hero" style="padding-bottom:0;text-align:center">
+          <div class="kind">Teraz odtwarzane • pełny widok</div>
+          <h1 style="margin:6px 0 4px">Static Bloom</h1>
+          <div class="facts">Kite Season • Night Drive</div>
+        </div>
+        <div class="table" style="text-align:center">
+          <div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--muted)">
+            <span>Miasto gaśnie, ale my nie</span>
+            <span>liczymy światła po kolei</span>
+            <span style="color:var(--text);font-weight:600;font-size:17px">statyczne kwiaty w twoich włosach</span>
+            <span>i cichy blask, drugi raz</span>
+            <span>nie pytaj mnie, gdzie kończy się noc</span>
+          </div>
+          <div style="margin-top:18px;font-size:10.5px;color:var(--faint)">Tekst: LRCLIB • klik w linię przeskakuje do jej momentu</div>
+          <div class="progress" style="max-width:420px;margin:18px auto 0"><span>1:42</span><div class="bar"><i style="width:41%"></i></div><span>4:08</span></div>
+          <div style="display:flex;gap:16px;justify-content:center;align-items:center;margin-top:16px">
+            <span class="heart liked">♥</span>
+            <span class="iconbtn">⏮</span>
+            <span class="play" style="width:56px;height:56px;border-radius:50%;background:var(--text);display:grid;place-items:center;color:#000">❚❚</span>
+            <span class="iconbtn">⏭</span>
+            <span class="iconbtn">🎤 Tekst</span>
           </div>
         </div>
       </div>
@@ -545,6 +614,11 @@
   Gradient nagłówka liczy <b>src/palette.rs</b> na podstawie okładki.
   Zielony znacznik <b>Rustify · to urządzenie</b> to wbudowany <b>librespot</b> (<b>src/audio.rs</b>):
   aplikacja rejestruje się jako urządzenie Spotify Connect i gra dźwięk sama.
+  Zakładka <b>Tekst utworu</b> to pełnoekranowy widok „Teraz odtwarzane” z panelu — mikrofon podmienia
+  okładkę na tekst z <b>LRCLIB</b> (<b>src/lyrics.rs</b>), a aktualna linia jest podświetlona i przewija się
+  razem z muzyką. Dyskografia artysty ma zakładki i sortowanie, biblioteka ma filtr <b>Lokalne</b>
+  (pliki z twoich folderów, <b>src/local.rs</b> + <b>src/local_audio.rs</b>), a bez sieci działa
+  <b>tryb offline</b> z pamięci podręcznej odpowiedzi API (<b>src/cache.rs</b>).
 </p>
 
 <script>
