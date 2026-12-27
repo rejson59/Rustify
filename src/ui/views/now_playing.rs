@@ -16,6 +16,8 @@ pub struct NowPlayingData<'a> {
 
 pub enum NowPlayingAction {
     Close,
+    /// Open the full-screen "now playing" view.
+    Expand,
     ToggleLike,
     OpenAlbum(String),
     OpenArtist(String),
@@ -54,7 +56,15 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
     let width = ui.available_width();
     let available = (ui.available_height() - 300.0).max(110.0);
     let art_size = width.min(available).max(110.0);
-    let (art_rect, _) = ui.allocate_exact_size(egui::vec2(width, art_size), egui::Sense::hover());
+    let (art_rect, art_response) =
+        ui.allocate_exact_size(egui::vec2(width, art_size), egui::Sense::click());
+    if art_response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text("Pełny widok")
+        .clicked()
+    {
+        action = Some(NowPlayingAction::Expand);
+    }
     widgets::paint_cover(
         ui.painter(),
         art_rect,

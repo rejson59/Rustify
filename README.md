@@ -76,6 +76,10 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
   z „＋”, obserwowanie artystów i zapisywanie albumów jednym kliknięciem (prawdziwe
   `PUT /me/following`, `PUT /me/albums`).
 - **Kolejka** — prawy panel pokazuje, co leci dalej; „Dodaj do kolejki” z każdego wiersza.
+- **Pełny widok „Teraz odtwarzane”** — klik w okładkę w prawym panelu otwiera pełnoekranowy
+  widok z dużą okładką, postępem i sterowaniem (Esc zamyka), jak w oryginale.
+- **Szukanie w bibliotece** — pole nad listą filtruje playlisty, albumy, artystów i podcasty.
+- **Pomoc ze skrótami** — Ctrl+/ albo F1 (i pozycja w menu awatara) pokazuje listę skrótów.
 - **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność,
   shuffle, repeat, wybór urządzenia Spotify (Connect), serce.
 - **Dźwięk wychodzi z Rustify** — wbudowany `librespot` rejestruje aplikację jako urządzenie

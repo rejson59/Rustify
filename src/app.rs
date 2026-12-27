@@ -85,6 +85,12 @@ pub struct Rustify {
     window_saved_at: Instant,
     /// Open rename dialog, if any.
     rename: Option<RenameState>,
+    /// "Szukaj w bibliotece" text.
+    library_query: String,
+    /// Help overlay with the keyboard shortcuts.
+    show_shortcuts: bool,
+    /// Full-screen "now playing" takeover.
+    show_full_player: bool,
     /// Live search: query we last asked for, and when the user stopped typing.
     search_last_typed: Option<Instant>,
     search_pending: String,
@@ -139,6 +145,9 @@ impl Rustify {
             audio: crate::audio::Handle::default(),
             window_saved_at: Instant::now(),
             rename: None,
+            library_query: String::new(),
+            show_shortcuts: false,
+            show_full_player: false,
             search_last_typed: None,
             search_pending: String::new(),
             settings_client_id: config.client_id().unwrap_or_default(),
@@ -685,6 +694,18 @@ impl Rustify {
         if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.show_settings = false;
             self.show_devices = false;
+            self.show_shortcuts = false;
+            self.show_full_player = false;
+        }
+
+        // Ctrl+/ or F1 — the shortcut cheat sheet, like Spotify's.
+        let shortcut_help = ctx.input(|input| {
+            input.key_pressed(egui::Key::F1)
+                || (input.key_pressed(egui::Key::Slash)
+                    && (input.modifiers.command || input.modifiers.shift))
+        });
+        if shortcut_help {
+            self.show_shortcuts = !self.show_shortcuts;
         }
 
         if ctx.input(|input| input.modifiers.command && input.key_pressed(egui::Key::F)) {
@@ -1577,6 +1598,10 @@ impl Rustify {
                         self.show_settings = true;
                         ui.close();
                     }
+                    if ui.button("Skróty klawiszowe").clicked() {
+                        self.show_shortcuts = true;
+                        ui.close();
+                    }
                     ui.separator();
                     if ui.button("Wyloguj").clicked() {
                         self.logout();
@@ -1700,6 +1725,15 @@ impl Rustify {
             }
         });
 
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.library_query)
+                    .hint_text("Szukaj w bibliotece")
+                    .desired_width(ui.available_width()),
+            );
+        });
+
         ui.add_space(2.0);
 
         ui.horizontal(|ui| {
@@ -1727,6 +1761,8 @@ impl Rustify {
 
         let current = self.nav.current();
         let mut navigate: Option<View> = None;
+        let query = self.library_query.trim().to_lowercase();
+        let matches_query = |name: &str| query.is_empty() || name.to_lowercase().contains(&query);
 
         let rows_height = (ui.available_height() - 12.0).max(120.0);
         egui::ScrollArea::vertical()
@@ -1742,7 +1778,8 @@ impl Rustify {
                         .map(|tracks| tracks.len())
                         .unwrap_or(0);
 
-                    if widgets::library_item(
+                    if matches_query("Polubione utwory")
+                        && widgets::library_item(
                         ui,
                         "Polubione utwory",
                         &format!("Playlista • {liked_count} utworów"),
@@ -1756,7 +1793,12 @@ impl Rustify {
                         navigate = Some(View::Liked);
                     }
 
-                    for playlist in self.library.ordered_playlists() {
+                    for playlist in self
+                        .library
+                        .ordered_playlists()
+                        .into_iter()
+                        .filter(|playlist| matches_query(&playlist.name))
+                    {
                         let selected = current.is_playlist(&playlist.id);
                         let art = playlist.art();
                         if widgets::library_item(
@@ -1783,7 +1825,12 @@ impl Rustify {
                     }
                 }
                 LibraryFilter::Albums => {
-                    for album in self.library.ordered_albums() {
+                    for album in self
+                        .library
+                        .ordered_albums()
+                        .into_iter()
+                        .filter(|album| matches_query(&album.name))
+                    {
                         let selected =
                             matches!(&current, View::Album(id) if Some(id) == album.id.as_ref());
                         let art = album.art();
@@ -1812,7 +1859,12 @@ impl Rustify {
                     }
                 }
                 LibraryFilter::Artists => {
-                    for artist in self.library.ordered_artists() {
+                    for artist in self
+                        .library
+                        .ordered_artists()
+                        .into_iter()
+                        .filter(|artist| matches_query(&artist.name))
+                    {
                         let selected =
                             matches!(&current, View::Artist(id) if Some(id) == artist.id.as_ref());
                         let art = artist.art();
@@ -1841,7 +1893,12 @@ impl Rustify {
                     }
                 }
                 LibraryFilter::Podcasts => {
-                    for show in self.library.ordered_shows() {
+                    for show in self
+                        .library
+                        .ordered_shows()
+                        .into_iter()
+                        .filter(|show| matches_query(&show.name))
+                    {
                         let selected =
                             matches!(&current, View::Show(id) if Some(id) == show.id.as_ref());
                         let art = show.art();
@@ -2637,6 +2694,7 @@ impl Rustify {
 
         match action {
             Some(now_playing::NowPlayingAction::Close) => self.show_right_panel = false,
+            Some(now_playing::NowPlayingAction::Expand) => self.show_full_player = true,
             Some(now_playing::NowPlayingAction::ToggleLike) => {
                 if let Some(track) = self.player.track.clone() {
                     self.toggle_like_track(&track);
@@ -3208,6 +3266,257 @@ impl Rustify {
         });
     }
 
+    /// The full-screen "now playing" view Spotify opens when you click the cover.
+    fn full_player(&mut self, ctx: &egui::Context) {
+        if !self.show_full_player {
+            return;
+        }
+        let Some(track) = self.player.track.clone() else {
+            self.show_full_player = false;
+            return;
+        };
+
+        let screen = ctx.screen_rect();
+        let playing = self.player.is_playing;
+        let progress = self.player.progress();
+        let position = self.player.position_ms();
+        let duration = self.player.duration_ms;
+        let liked = track
+            .id
+            .as_ref()
+            .map(|id| self.library.is_track_liked(id))
+            .unwrap_or(false);
+        let artist_id = track.artists.first().and_then(|artist| artist.id.clone());
+
+        let mut close = false;
+        let mut toggle = false;
+        let mut next = false;
+        let mut previous = false;
+        let mut like = false;
+        let mut seek: Option<u64> = None;
+        let mut open_artist = false;
+
+        egui::Area::new(egui::Id::new("rustify-full-player"))
+            .fixed_pos(screen.min)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(Margin::same(36))
+                    .show(ui, |ui| {
+                        ui.set_width(screen.width() - 72.0);
+                        ui.set_height(screen.height() - 72.0);
+
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new("Teraz odtwarzane")
+                                    .size(15.0)
+                                    .strong()
+                                    .color(theme::TEXT),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if widgets::icon_button(
+                                    ui,
+                                    Icon::Close,
+                                    30.0,
+                                    theme::TEXT_MUTED,
+                                    "Zamknij",
+                                )
+                                .clicked()
+                                {
+                                    close = true;
+                                }
+                            });
+                        });
+
+                        let art = ((screen.height() - 320.0).max(160.0))
+                            .min(screen.width() * 0.55);
+                        ui.vertical_centered(|ui| {
+                            let (rect, _) = ui.allocate_exact_size(
+                                egui::vec2(art, art),
+                                egui::Sense::hover(),
+                            );
+                            widgets::paint_cover(
+                                ui.painter(),
+                                rect,
+                                track.art().as_deref(),
+                                &track.name,
+                                10.0,
+                                Some(ui),
+                            );
+
+                            ui.add_space(20.0);
+                            ui.label(
+                                RichText::new(&track.name)
+                                    .size(26.0)
+                                    .strong()
+                                    .color(theme::TEXT),
+                            );
+                            ui.add_space(2.0);
+                            ui.label(
+                                RichText::new(track.artists_line())
+                                    .size(15.0)
+                                    .color(theme::TEXT_MUTED),
+                            );
+
+                            ui.add_space(18.0);
+                            let (_, dragged) =
+                                widgets::progress_bar(ui, progress, 420.0, true);
+                            if let Some(value) = dragged {
+                                seek = Some((value as f64 * duration as f64) as u64);
+                            }
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} / {}",
+                                    format_duration(position),
+                                    format_duration(duration)
+                                ))
+                                .size(11.5)
+                                .color(theme::TEXT_FAINT),
+                            );
+
+                            ui.add_space(16.0);
+                            ui.horizontal(|ui| {
+                                if widgets::icon_button(
+                                    ui,
+                                    if liked { Icon::HeartFilled } else { Icon::Heart },
+                                    30.0,
+                                    if liked { theme::GREEN } else { theme::TEXT_MUTED },
+                                    "Polub",
+                                )
+                                .clicked()
+                                {
+                                    like = true;
+                                }
+                                if widgets::icon_button(
+                                    ui,
+                                    Icon::Prev,
+                                    30.0,
+                                    theme::TEXT,
+                                    "Poprzedni",
+                                )
+                                .clicked()
+                                {
+                                    previous = true;
+                                }
+                                if widgets::play_fab(ui, playing, 64.0).clicked() {
+                                    toggle = true;
+                                }
+                                if widgets::icon_button(
+                                    ui,
+                                    Icon::Next,
+                                    30.0,
+                                    theme::TEXT,
+                                    "Następny",
+                                )
+                                .clicked()
+                                {
+                                    next = true;
+                                }
+                                if widgets::ghost_button(ui, "O artyście").clicked()
+                                    && artist_id.is_some()
+                                {
+                                    open_artist = true;
+                                }
+                            });
+                        });
+                    });
+            });
+
+        if close {
+            self.show_full_player = false;
+        }
+        if toggle {
+            self.toggle_play();
+        }
+        if next {
+            self.next_track();
+        }
+        if previous {
+            self.previous_track();
+        }
+        if like {
+            self.toggle_like_track(&track);
+        }
+        if let Some(position) = seek {
+            self.seek_to(position);
+        }
+        if open_artist {
+            if let Some(id) = artist_id {
+                self.open_artist(id);
+                self.show_full_player = false;
+            }
+        }
+    }
+
+    /// Spotify's "Skróty klawiszowe" help dialog.
+    fn shortcuts_window(&mut self, ctx: &egui::Context) {
+        if !self.show_shortcuts {
+            return;
+        }
+        let mut open = true;
+
+        egui::Window::new("Skróty klawiszowe")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(430.0)
+            .show(ctx, |ui| {
+                let rows: [(&str, &[(&str, &str)]); 3] = [
+                    (
+                        "Odtwarzanie",
+                        &[
+                            ("Spacja", "Pauza / graj"),
+                            ("← / →", "Przewiń o 5 sekund"),
+                            ("Ctrl + ← / →", "Poprzedni / następny utwór"),
+                        ],
+                    ),
+                    (
+                        "Nawigacja",
+                        &[
+                            ("Ctrl + F", "Szukaj"),
+                            ("Esc", "Zamknij okno albo wyszukiwanie"),
+                            ("Ctrl + /", "Ta pomoc"),
+                        ],
+                    ),
+                    (
+                        "Widok",
+                        &[("Klik w okładkę", "Pełny widok „Teraz odtwarzane”"), ("?", "Ta pomoc")],
+                    ),
+                ];
+
+                for (section, items) in rows {
+                    ui.label(
+                        RichText::new(section)
+                            .size(12.0)
+                            .strong()
+                            .color(theme::TEXT_FAINT),
+                    );
+                    ui.add_space(2.0);
+                    for (keys, description) in items {
+                        ui.horizontal(|ui| {
+                            let badge = egui::Button::new(
+                                RichText::new(*keys).monospace().size(11.5).color(theme::TEXT),
+                            )
+                            .fill(theme::SURFACE_2)
+                            .stroke(Stroke::new(1.0, theme::BORDER))
+                            .corner_radius(CornerRadius::same(5));
+                            ui.add(badge);
+                            ui.label(
+                                RichText::new(*description)
+                                    .size(12.0)
+                                    .color(theme::TEXT_MUTED),
+                            );
+                        });
+                        ui.add_space(2.0);
+                    }
+                    ui.add_space(8.0);
+                }
+            });
+
+        self.show_shortcuts = open;
+    }
+
     fn devices_window(&mut self, ctx: &egui::Context) {
         if !self.show_devices {
             return;
@@ -3450,6 +3759,8 @@ impl eframe::App for Rustify {
 
         self.settings_window(&ctx);
         self.rename_window(&ctx);
+        self.shortcuts_window(&ctx);
+        self.full_player(&ctx);
         self.devices_window(&ctx);
         self.toasts(&ctx);
 
