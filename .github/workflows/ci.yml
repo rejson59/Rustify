@@ -1,0 +1,193 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    name: check (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libxkbcommon-dev libx11-dev libxi-dev \
+            libgl1-mesa-dev libwayland-dev pkg-config libasound2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: check-ubuntu
+
+      - name: cargo check
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo check --all-targets 2>&1 | tee check.log
+
+      # Test output joins check.log so a failing test shows up in the commit comment.
+      - name: cargo test
+        shell: bash
+        run: cargo test --all-targets 2>&1 | tee -a check.log
+
+      # The lightweight remote-control build must stay valid too.
+      - name: cargo check (no local playback)
+        shell: bash
+        run: cargo check --no-default-features 2>&1 | tee -a check.log
+
+      - name: Attach compiler output to the commit
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -c 60000 check.log > report.txt
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@report.txt > /dev/null || true
+
+  check-windows:
+    name: check (windows)
+    # Windows runners are slow, so only verify them for pull requests.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: check-windows
+      - name: cargo check
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo check --all-targets 2>&1 | tee check.log
+      - name: Attach compiler output to the commit
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -c 60000 check.log > report.txt
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@report.txt > /dev/null || true
+
+  check-macos:
+    name: check (macOS)
+    # The macOS pool is queue-constrained, so this leg is informational only:
+    # a failure or a cancelled runner never blocks the pull request.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: check-macos
+      - name: cargo check
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo check --all-targets 2>&1 | tee check.log
+      - name: Attach compiler output to the commit
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -c 60000 check.log > report.txt
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@report.txt > /dev/null || true
+
+  build:
+    name: release build (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libxkbcommon-dev libx11-dev libxi-dev \
+            libgl1-mesa-dev libwayland-dev pkg-config libasound2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - name: cargo build --release
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee build.log
+      - name: Report build failure
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -c 60000 build.log > report.txt
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@report.txt > /dev/null || true
+      - name: Report binary size
+        shell: bash
+        run: ls -lh target/release/rustify
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustify-linux-x86_64
+          path: target/release/rustify
+          if-no-files-found: warn
+
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: rustfmt
+        id: fmt
+        shell: bash
+        run: |
+          cargo fmt --all
+          if git diff --quiet; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "clean=false" >> "$GITHUB_OUTPUT"
+            git diff > fmt.patch
+          fi
+      - name: Attach rustfmt patch to the commit
+        if: steps.fmt.outputs.clean == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          split -b 55000 -d -a 2 fmt.patch chunk_
+          for chunk in chunk_*; do
+            {
+              printf 'RUSTFMT-PATCH-CHUNK %s/%s\n' "$((10#${chunk#chunk_} + 1))" "$(ls chunk_* | wc -l)"
+              cat "$chunk"
+            } > body.txt
+            gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+              -F body=@body.txt > /dev/null || true
+          done
+          echo "rustfmt wants changes — apply the attached patch" >&2
+          exit 1

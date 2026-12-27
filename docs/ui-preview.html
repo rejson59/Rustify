@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rustify — podgląd interfejsu</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #121212;
+    --surface-2: #1c1c1c;
+    --surface-3: #232323;
+    --hover: #1f1f1f;
+    --text: #ffffff;
+    --muted: #a7a7a7;
+    --faint: #6e6e6e;
+    --green: #1db954;
+    --green-bright: #1fd764;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px 18px 20px;
+    background: radial-gradient(1200px 700px at 18% -12%, #132a1c 0%, #070707 55%, #050505 100%);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+  }
+
+  /* ------------------------------------------------------------- shell */
+  .app {
+    width: min(1320px, 100%);
+    height: min(860px, calc(100vh - 60px));
+    min-height: 600px;
+    display: grid;
+    grid-template-rows: 58px 1fr 86px;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--bg);
+    border: 1px solid #161616;
+    box-shadow: 0 40px 90px rgba(0, 0, 0, .65);
+  }
+
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+  .topbar .round {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: rgba(0, 0, 0, .45);
+    color: var(--muted);
+  }
+  .topbar .round.dim { opacity: .45; }
+  .search {
+    width: 380px; max-width: 42vw; height: 40px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 14px; border-radius: 99px;
+    background: var(--surface-2);
+    color: var(--faint); font-size: 13px;
+  }
+  .search svg { width: 16px; height: 16px; }
+  .topbar .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .pill {
+    height: 30px; padding: 0 14px; border-radius: 99px;
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface-2); color: var(--muted); font-size: 12px;
+  }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(145deg, #2f8f5b, #0b1d13);
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 600;
+  }
+
+  .middle { display: grid; grid-template-columns: 300px minmax(0, 1fr) 320px; gap: 8px; min-height: 0; }
+  .card { background: var(--surface); border-radius: 8px; overflow: hidden; min-height: 0; }
+
+  /* ----------------------------------------------------------- sidebar */
+  .sidebar { display: flex; flex-direction: column; padding: 14px 10px 12px; }
+  .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 10px; }
+  .sidebar-head b { font-size: 15px; }
+  .sidebar-head .add { color: var(--muted); font-size: 18px; line-height: 1; }
+  .chips { display: flex; gap: 8px; padding: 0 4px 10px; }
+  .chip {
+    height: 26px; padding: 0 12px; border-radius: 99px;
+    display: inline-flex; align-items: center;
+    background: var(--surface-2); color: var(--text); font-size: 11.5px;
+  }
+  .chip.active { background: var(--text); color: #000; font-weight: 600; }
+  .rows { display: flex; flex-direction: column; gap: 2px; overflow: hidden; padding: 0 2px; }
+  .row {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px;
+    align-items: center; padding: 6px 8px; border-radius: 6px;
+  }
+  .row.selected { background: rgba(255, 255, 255, .10); }
+  .row .meta b { display: block; font-size: 13px; font-weight: 500; }
+  .row .meta small { color: var(--muted); font-size: 11px; }
+  .cover {
+    width: 44px; height: 44px; border-radius: 4px;
+    display: grid; place-items: center;
+    font-size: 15px; font-weight: 700; color: rgba(255, 255, 255, .72);
+  }
+  .cover.round { border-radius: 50%; }
+  .sidebar-footer {
+    margin-top: auto; display: flex; align-items: center; gap: 10px;
+    padding: 10px 8px 2px; border-top: 1px solid #1d1d1d;
+    color: var(--muted); font-size: 11.5px;
+  }
+
+  /* ----------------------------------------------------------- content */
+  .content { overflow: auto; scrollbar-width: thin; }
+  .hero { padding: 44px 28px 22px; background: linear-gradient(180deg, var(--hero, #1f4a33) 0%, #121212 100%); }
+  .hero .kind { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .hero h1 { margin: 10px 0 14px; font-size: 46px; line-height: 1.05; letter-spacing: -.02em; }
+  .hero .facts { font-size: 12.5px; color: var(--muted); }
+  .hero .facts b { color: var(--text); }
+  .actions { display: flex; align-items: center; gap: 18px; padding: 18px 28px 10px; }
+  .fab {
+    width: 54px; height: 54px; border-radius: 50%;
+    background: var(--green); display: grid; place-items: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .45);
+  }
+  .fab svg { width: 22px; height: 22px; fill: #000; }
+  .iconbtn { color: var(--muted); opacity: .85; display: grid; place-items: center; }
+  .iconbtn svg { width: 18px; height: 18px; }
+
+  .table { padding: 6px 16px 28px; }
+  .thead, .tr {
+    display: grid;
+    grid-template-columns: 42px 46px minmax(0, 2.4fr) minmax(0, 1.5fr) 88px 44px 58px 28px;
+    align-items: center; gap: 12px;
+  }
+  .thead { color: var(--faint); font-size: 11px; letter-spacing: .06em; padding: 0 10px 8px; border-bottom: 1px solid #1d1d1d; }
+  .tr { height: 52px; padding: 0 10px; border-radius: 4px; }
+  .tr:hover { background: rgba(255, 255, 255, .06); }
+  .tr.now { color: var(--green); }
+  .tr .idx { color: var(--muted); font-size: 13px; text-align: right; }
+  .tr .cover { width: 40px; height: 40px; font-size: 14px; }
+  .tr .title b { display: block; font-size: 14px; font-weight: 500; }
+  .tr .title small, .tr .album, .tr .added, .tr .time { color: var(--muted); font-size: 12px; }
+  .tr .added, .tr .time { text-align: right; }
+  .tr .heart { text-align: center; color: var(--muted); }
+  .tr .heart.liked { color: var(--green); }
+  .tr .more { text-align: center; color: var(--muted); opacity: 0; }
+  .tr:hover .more { opacity: 1; }
+  .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+  .bars i { width: 3px; background: var(--green); border-radius: 1px; animation: pulse 1.1s infinite ease-in-out; }
+  .bars i:nth-child(1) { height: 6px; }
+  .bars i:nth-child(2) { height: 11px; animation-delay: .18s; }
+  .bars i:nth-child(3) { height: 8px; animation-delay: .36s; }
+  @keyframes pulse { 0%, 100% { transform: scaleY(.6); } 50% { transform: scaleY(1); } }
+
+  /* -------------------------------------------------------- right panel */
+  .now { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .now-head { display: flex; align-items: center; justify-content: space-between; }
+  .now-head b { font-size: 15px; }
+  .now-head .close { color: var(--muted); font-size: 14px; }
+  .now-cover {
+    width: 100%; aspect-ratio: 1; border-radius: 8px;
+    background: linear-gradient(150deg, #7a3f9d, #1a0f24);
+    display: grid; place-items: center;
+    font-size: 64px; font-weight: 700; color: rgba(255, 255, 255, .55);
+  }
+  .now-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .now-title b { font-size: 19px; }
+  .now-title small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .about { background: var(--surface-2); border-radius: 8px; padding: 10px; display: grid; grid-template-columns: 60px 1fr; gap: 10px; }
+  .about .cover { width: 60px; height: 60px; }
+  .about b { font-size: 14px; }
+  .about small { display: block; color: var(--muted); font-size: 11px; margin: 2px 0 6px; }
+  .ghost { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--surface-3); font-size: 11px; }
+  .queue-head { display: flex; align-items: center; justify-content: space-between; }
+  .queue-head b { font-size: 13px; }
+  .queue-head small { color: var(--faint); font-size: 11px; }
+  .queue .row { grid-template-columns: 40px minmax(0, 1fr); padding: 4px 6px; }
+  .queue .cover { width: 40px; height: 40px; font-size: 13px; }
+
+  /* ------------------------------------------------------------ player */
+  .player {
+    display: grid; grid-template-columns: 1fr 1.4fr 1fr;
+    align-items: center; gap: 12px;
+    padding: 0 18px;
+    background: #050505; border: 1px solid #161616; border-radius: 8px;
+  }
+  .np { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .np .cover { width: 52px; height: 52px; }
+  .np b { font-size: 12.5px; display: block; }
+  .np small { font-size: 11px; color: var(--muted); }
+  .np .heart { margin-left: 6px; color: var(--green); }
+  .transport { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .controls { display: flex; align-items: center; gap: 16px; color: var(--muted); }
+  .controls .play {
+    width: 34px; height: 34px; border-radius: 50%; background: #fff;
+    display: grid; place-items: center;
+  }
+  .controls .play svg { width: 14px; height: 14px; fill: #000; }
+  .controls .on { color: var(--green); }
+  .progress { width: 100%; display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--muted); }
+  .bar { flex: 1; height: 4px; border-radius: 99px; background: #3a3a3a; position: relative; }
+  .bar i { position: absolute; inset: 0 62% 0 0; border-radius: 99px; background: #fff; }
+  .bar::after {
+    content: ""; position: absolute; left: 38%; top: 50%; width: 11px; height: 11px;
+    border-radius: 50%; background: #fff; transform: translate(-50%, -50%);
+  }
+  .extras { display: flex; align-items: center; justify-content: flex-end; gap: 12px; color: var(--muted); }
+  .chip-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--green);
+  border: 1px solid var(--green);
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.vol { width: 92px; height: 4px; border-radius: 99px; background: #3a3a3a; position: relative; }
+  .vol i { position: absolute; inset: 0 30% 0 0; border-radius: 99px; background: #fff; }
+
+  /* ----------------------------------------------------------- footnotes */
+  .caption {
+    margin-top: 4px; color: var(--faint); font-family: ui-monospace, "SF Mono", monospace;
+    font-size: 11.5px; text-align: center;
+  }
+  .caption b { color: var(--muted); font-weight: 500; }
+
+  svg { display: block; }
+  .screens { display: flex; gap: 6px; justify-content: center; margin-bottom: 2px; }
+  .screens button {
+    all: unset; cursor: pointer; padding: 5px 12px; border-radius: 99px;
+    background: #171717; color: var(--muted); font-size: 11.5px;
+  }
+  .screens button[aria-selected="true"] { background: var(--green); color: #04130a; font-weight: 600; }
+  [data-screen] { display: none; }
+  [data-screen].on { display: block; }
+</style>
+</head>
+<body>
+
+<div class="screens" id="tabs">
+  <button data-target="playlist" aria-selected="true">Playlista</button>
+  <button data-target="album">Album</button>
+  <button data-target="artist">Artysta</button>
+  <button data-target="podcast">Podcast</button>
+  <button data-target="library">Biblioteka</button>
+  <button data-target="lyrics">Tekst utworu</button>
+</div>
+
+<div class="app">
+  <!-- ------------------------------------------------------------ top bar -->
+  <div class="topbar">
+    <div class="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>
+    </div>
+    <div class="round dim">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      Co chcesz odtworzyć?
+    </div>
+    <div class="right">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg>
+        MacBook Pro
+      </div>
+      <div class="avatar">T</div>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------- middle -->
+  <div class="middle">
+    <!-- sidebar -->
+    <aside class="card sidebar">
+      <div class="sidebar-head"><b>Twoja biblioteka</b><span class="add">+</span></div>
+      <div class="chips">
+        <span class="chip active">Playlisty</span>
+        <span class="chip">Albumy</span>
+        <span class="chip">Artyści</span>
+        <span class="chip">Podcasty</span>
+        <span class="chip">Lokalne</span>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <div class="cover" style="background:linear-gradient(150deg,#2f8f5b,#0b1d13)">♥</div>
+          <div class="meta"><b>Polubione utwory</b><small>Playlista • 8 utworów</small></div>
+        </div>
+        <div class="row selected">
+          <div class="cover" style="background:linear-gradient(150deg,#2f8f5b,#0b1d13)">C</div>
+          <div class="meta"><b>Coding Flow</b><small>Playlista • Rustify</small></div>
+        </div>
+        <div class="row">
+          <div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">P</div>
+          <div class="meta"><b>Polski sen</b><small>Playlista • Rustify</small></div>
+        </div>
+        <div class="row">
+          <div class="cover" style="background:linear-gradient(150deg,#2b4d8f,#0a1220)">N</div>
+          <div class="meta"><b>Night Drive</b><small>Playlista • Mira Vale</small></div>
+        </div>
+        <div class="row">
+          <div class="cover" style="background:linear-gradient(150deg,#8f6a2b,#1f1608)">D</div>
+          <div class="meta"><b>Deep Focus</b><small>Playlista • Rustify</small></div>
+        </div>
+        <div class="row">
+          <div class="cover" style="background:linear-gradient(150deg,#a1453f,#210b0a)">G</div>
+          <div class="meta"><b>Garage Rock Revival</b><small>Playlista • Nina Ostra</small></div>
+        </div>
+      </div>
+      <div class="sidebar-footer">
+        <span>⟳</span> Odśwież bibliotekę
+      </div>
+    </aside>
+
+    <!-- content -->
+    <main class="card content">
+      <!-- ------------------------------------------------ playlist screen -->
+      <div data-screen="playlist" class="on" style="--hero:#1c5c3a">
+        <div class="hero">
+          <div class="kind">Playlista</div>
+          <h1>Coding Flow</h1>
+          <div class="facts"><b>Rustify</b> • 10 utworów • 38 min 12 s</div>
+        </div>
+        <div class="actions">
+          <div class="fab">
+            <svg viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></svg>
+          </div>
+          <div class="iconbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h5l9 10h3"/><path d="M17 4l3 3-3 3"/><path d="M4 17h5l3-3.5"/></svg></div>
+          <div class="iconbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+          <div class="iconbtn"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></div>
+        </div>
+
+        <div class="table">
+          <div class="thead">
+            <span style="text-align:right">#</span><span></span><span>TYTUŁ</span><span>ALBUM</span><span>DODANO</span><span></span><span style="text-align:right">CZAS</span><span></span>
+          </div>
+
+          <div class="tr">
+            <span class="idx">1</span>
+            <div class="cover" style="background:linear-gradient(150deg,#2b4d8f,#0a1220)">N</div>
+            <div class="title"><b>Neon Owls</b><small>Kite Season</small></div>
+            <span class="album">Night Drive</span>
+            <span class="added">12 gru 2026</span>
+            <span class="heart liked">♥</span>
+            <span class="time">3:37</span>
+            <span class="more">⋯</span>
+          </div>
+
+          <div class="tr now">
+            <span class="idx"><span class="bars"><i></i><i></i><i></i></span></span>
+            <div class="cover" style="background:linear-gradient(150deg,#8f6a2b,#1f1608)">S</div>
+            <div class="title"><b style="color:var(--green)">Static Bloom</b><small>Kite Season</small></div>
+            <span class="album">Night Drive</span>
+            <span class="added">12 gru 2026</span>
+            <span class="heart liked">♥</span>
+            <span class="time">4:08</span>
+            <span class="more">⋯</span>
+          </div>
+
+          <div class="tr">
+            <span class="idx">3</span>
+            <div class="cover" style="background:linear-gradient(150deg,#a1453f,#210b0a)">L</div>
+            <div class="title"><b>Lighthouse</b><small>Hollow Coast</small></div>
+            <span class="album">Tides</span>
+            <span class="added">9 gru 2026</span>
+            <span class="heart"></span>
+            <span class="time">4:23</span>
+            <span class="more">⋯</span>
+          </div>
+
+          <div class="tr">
+            <span class="idx">4</span>
+            <div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">К</div>
+            <div class="title"><b>Космос</b><small>Vektor</small></div>
+            <span class="album">Orbita</span>
+            <span class="added">9 gru 2026</span>
+            <span class="heart liked">♥</span>
+            <span class="time">3:30</span>
+            <span class="more">⋯</span>
+          </div>
+
+          <div class="tr">
+            <span class="idx">5</span>
+            <div class="cover" style="background:linear-gradient(150deg,#2f8f5b,#0b1d13)">F</div>
+            <div class="title"><b>Ferry Lights</b><small>Hollow Coast</small></div>
+            <span class="album">Tides</span>
+            <span class="added">2 gru 2026</span>
+            <span class="heart"></span>
+            <span class="time">3:49</span>
+            <span class="more">⋯</span>
+          </div>
+
+          <div class="tr">
+            <span class="idx">6</span>
+            <div class="cover" style="background:linear-gradient(150deg,#2b8f8a,#08201f)">D</div>
+            <div class="title"><b>Dobra noc</b><small>Zuzanna Kres</small></div>
+            <span class="album">Sny</span>
+            <span class="added">28 lis 2026</span>
+            <span class="heart liked">♥</span>
+            <span class="time">3:27</span>
+            <span class="more">⋯</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- --------------------------------------------------- album screen -->
+      <div data-screen="album" style="--hero:#4a2a63">
+        <div class="hero">
+          <div class="kind">Album</div>
+          <h1>Night Drive</h1>
+          <div class="facts"><b>Kite Season</b> • 4 utwory • 15 min 28 s • 2024</div>
+        </div>
+        <div class="actions">
+          <div class="fab"><svg viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></svg></div>
+          <div class="iconbtn">+</div>
+          <div class="iconbtn">⋯</div>
+        </div>
+        <div class="table" style="padding-top:0;color:var(--faint);font-size:11px">℗ 2024 Rustify Records</div>
+        <div class="table">
+          <div class="thead">
+            <span style="text-align:right">#</span><span></span><span>TYTUŁ</span><span></span><span></span><span></span><span style="text-align:right">CZAS</span><span></span>
+          </div>
+          <div class="tr"><span class="idx">1</span><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">N</div><div class="title"><b>Neon Owls</b><small>Kite Season</small></div><span class="album"></span><span class="added"></span><span class="heart liked">♥</span><span class="time">3:37</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">2</span><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">S</div><div class="title"><b>Static Bloom</b><small>Kite Season</small></div><span class="album"></span><span class="added"></span><span class="heart"></span><span class="time">4:08</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">3</span><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">B</div><div class="title"><b>Blue Hour</b><small>Kite Season</small></div><span class="album"></span><span class="added"></span><span class="heart liked">♥</span><span class="time">4:12</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">4</span><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">R</div><div class="title"><b>Rooftop Cinema</b><small>Kite Season</small></div><span class="album"></span><span class="added"></span><span class="heart"></span><span class="time">3:51</span><span class="more">⋯</span></div>
+        </div>
+      </div>
+
+      <!-- -------------------------------------------------- artist screen -->
+      <div data-screen="artist" style="--hero:#3c4f36">
+        <div class="hero" style="display:flex;align-items:flex-end;gap:22px">
+          <div class="cover round" style="width:150px;height:150px;font-size:52px;background:linear-gradient(150deg,#3c7a4f,#0c1a10)">K</div>
+          <div>
+            <div class="kind">Artysta</div>
+            <h1 style="margin:6px 0 10px">Kite Season</h1>
+            <div class="facts">842,1 tys. obserwujących • indie, dream pop</div>
+          </div>
+        </div>
+        <div class="actions">
+          <div class="fab"><svg viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></svg></div>
+          <div class="iconbtn">Obserwuj</div>
+          <div class="iconbtn">⋯</div>
+        </div>
+        <div class="table">
+          <div class="thead"><span style="text-align:right">#</span><span></span><span>POPULARNE</span><span>ALBUM</span><span></span><span></span><span style="text-align:right">CZAS</span><span></span></div>
+          <div class="tr now"><span class="idx"><span class="bars"><i></i><i></i><i></i></span></span><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">N</div><div class="title"><b style="color:var(--green)">Neon Owls</b><small>Kite Season</small></div><span class="album">Night Drive</span><span></span><span class="heart liked">♥</span><span class="time">3:37</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">2</span><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">S</div><div class="title"><b>Static Bloom</b><small>Kite Season</small></div><span class="album">Night Drive</span><span></span><span class="heart"></span><span class="time">4:08</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">3</span><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">B</div><div class="title"><b>Blue Hour</b><small>Kite Season</small></div><span class="album">Night Drive</span><span></span><span class="heart"></span><span class="time">4:12</span><span class="more">⋯</span></div>
+        </div>
+        <div class="table" style="padding-top:0">
+          <h3 style="font-size:17px;margin:6px 0 10px">Dyskografia</h3>
+          <div style="display:flex;gap:8px;margin-bottom:12px;font-size:11.5px;color:var(--muted)">
+            <span class="chip active">Wszystko</span>
+            <span class="chip">Albumy</span>
+            <span class="chip">Single i EP-ki</span>
+            <span class="chip">Kompilacje</span>
+            <span class="chip" style="margin-left:auto">↕ Najnowsze</span>
+          </div>
+          <div style="display:flex;gap:12px">
+            <div style="width:150px"><div class="cover" style="width:150px;height:150px;border-radius:6px;font-size:44px;background:linear-gradient(150deg,#7a3f9d,#1a0f24)">N</div><b style="display:block;margin-top:8px;font-size:13px">Night Drive</b><small style="color:var(--muted);font-size:11px">Album • 2024</small></div>
+            <div style="width:150px"><div class="cover" style="width:150px;height:150px;border-radius:6px;font-size:44px;background:linear-gradient(150deg,#2f8f5b,#0b1d13)">M</div><b style="display:block;margin-top:8px;font-size:13px">Moon Static</b><small style="color:var(--muted);font-size:11px">Single • 2022</small></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ------------------------------------------------ library screen -->
+      <div data-screen="library" style="--hero:#173a26">
+        <div class="hero" style="padding-bottom:18px">
+          <h1 style="font-size:32px;margin:0">Twoja biblioteka</h1>
+          <div class="facts" style="margin-top:8px">Playlisty • Albumy • Artyści • Podcasty • Lokalne — sortowanie: ostatnio dodane / alfabetycznie / twórca.
+            Filtr „Podcasty” pokazuje też „Zapisane odcinki”, a „Lokalne” pliki z twoich folderów.</div>
+        </div>
+        <div class="table">
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+            <div><div class="cover" style="width:100%;height:auto;aspect-ratio:1;border-radius:6px;font-size:42px;background:linear-gradient(150deg,#2f8f5b,#0b1d13)">C</div><b style="display:block;margin-top:8px;font-size:13px">Coding Flow</b><small style="color:var(--muted);font-size:11px">Playlista • Rustify</small></div>
+            <div><div class="cover" style="width:100%;height:auto;aspect-ratio:1;border-radius:6px;font-size:42px;background:linear-gradient(150deg,#7a3f9d,#1a0f24)">P</div><b style="display:block;margin-top:8px;font-size:13px">Polski sen</b><small style="color:var(--muted);font-size:11px">Playlista • Rustify</small></div>
+            <div><div class="cover" style="width:100%;height:auto;aspect-ratio:1;border-radius:6px;font-size:42px;background:linear-gradient(150deg,#2b4d8f,#0a1220)">N</div><b style="display:block;margin-top:8px;font-size:13px">Night Drive</b><small style="color:var(--muted);font-size:11px">Playlista • Mira Vale</small></div>
+            <div><div class="cover" style="width:100%;height:auto;aspect-ratio:1;border-radius:6px;font-size:42px;background:linear-gradient(150deg,#a1453f,#210b0a)">G</div><b style="display:block;margin-top:8px;font-size:13px">Garage Rock Revival</b><small style="color:var(--muted);font-size:11px">Playlista • Nina Ostra</small></div>
+          </div>
+        </div>
+      </div>
+      <!-- ------------------------------------------------- podcast screen -->
+      <div data-screen="podcast" style="--hero:#2a1c4a">
+        <div class="hero" style="display:flex;align-items:flex-end;gap:22px">
+          <div class="cover" style="width:150px;height:150px;font-size:52px;background:linear-gradient(150deg,#5b3f9d,#140a24)">N</div>
+          <div>
+            <div class="kind">Podcast</div>
+            <h1 style="margin:6px 0 10px">Nocne pasmo</h1>
+            <div class="facts">Rustify Studio • 42 odcinki • 2 godz. 10 min</div>
+          </div>
+        </div>
+        <div class="actions">
+          <div class="fab"><svg viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></svg></div>
+          <div class="iconbtn">✓ Obserwujesz</div>
+          <div class="iconbtn">⋯</div>
+        </div>
+        <div class="table">
+          <div class="thead"><span></span><span>ODCINEK</span><span>DATA</span><span style="text-align:right">CZAS</span><span></span></div>
+          <div class="tr"><span class="idx">1</span>
+            <div class="title"><b>Odc. 42 — Dlaczego egui rysuje szybciej niż Electron</b>
+              <small>Rozmowa o tym, ile kosztuje webview i co daje natywny render.</small>
+              <small style="color:var(--green)">Odtworzono 12 min • wznów od 12:04</small></div>
+            <span class="album">21 gru 2026</span><span class="time">48:12</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">2</span>
+            <div class="title"><b>Odc. 41 — Bezpieczne tokeny w aplikacji desktopowej</b>
+              <small>PKCE, loopback i plik z prawami 0600 — bez client secreta.</small></div>
+            <span class="album">14 gru 2026</span><span class="time">41:30</span><span class="more">⋯</span></div>
+          <div class="tr"><span class="idx">3</span>
+            <div class="title"><b>Odc. 40 — Local Files w praktyce</b>
+              <small>ID3v2, Vorbis comments, FLAC PICTURE i M4A atomy — jeden mały czytnik.</small></div>
+            <span class="album">7 gru 2026</span><span class="time">36:05</span><span class="more">⋯</span></div>
+        </div>
+      </div>
+
+      <!-- -------------------------------------------------- lyrics screen -->
+      <div data-screen="lyrics" style="--hero:#12351f">
+        <div class="hero" style="padding-bottom:0;text-align:center">
+          <div class="kind">Teraz odtwarzane • pełny widok</div>
+          <h1 style="margin:6px 0 4px">Static Bloom</h1>
+          <div class="facts">Kite Season • Night Drive</div>
+        </div>
+        <div class="table" style="text-align:center">
+          <div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--muted)">
+            <span>Miasto gaśnie, ale my nie</span>
+            <span>liczymy światła po kolei</span>
+            <span style="color:var(--text);font-weight:600;font-size:17px">statyczne kwiaty w twoich włosach</span>
+            <span>i cichy blask, drugi raz</span>
+            <span>nie pytaj mnie, gdzie kończy się noc</span>
+          </div>
+          <div style="margin-top:18px;font-size:10.5px;color:var(--faint)">Tekst: LRCLIB • klik w linię przeskakuje do jej momentu</div>
+          <div class="progress" style="max-width:420px;margin:18px auto 0"><span>1:42</span><div class="bar"><i style="width:41%"></i></div><span>4:08</span></div>
+          <div style="display:flex;gap:16px;justify-content:center;align-items:center;margin-top:16px">
+            <span class="heart liked">♥</span>
+            <span class="iconbtn">⏮</span>
+            <span class="play" style="width:56px;height:56px;border-radius:50%;background:var(--text);display:grid;place-items:center;color:#000">❚❚</span>
+            <span class="iconbtn">⏭</span>
+            <span class="iconbtn">🎤 Tekst</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- right panel -->
+    <aside class="card now">
+      <div class="now-head"><b>Teraz odtwarzane</b><span class="close">✕</span></div>
+      <div class="now-cover">S</div>
+      <div class="now-title">
+        <div><b>Static Bloom</b><small>Kite Season</small></div>
+        <span style="color:var(--green);font-size:17px">♥</span>
+      </div>
+      <div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:6px">O artyście</div>
+        <div class="about">
+          <div class="cover round" style="background:linear-gradient(150deg,#3c7a4f,#0c1a10)">K</div>
+          <div>
+            <b>Kite Season</b>
+            <small>842,1 tys. obserwujących</small>
+            <span class="ghost">Zobacz artystę</span>
+          </div>
+        </div>
+      </div>
+      <div class="queue">
+        <div class="queue-head"><b>Następne w kolejce</b><small>12 utworów</small></div>
+        <div class="rows" style="gap:0">
+          <div class="row"><div class="cover" style="background:linear-gradient(150deg,#a1453f,#210b0a)">L</div><div class="meta"><b>Lighthouse</b><small>Hollow Coast</small></div></div>
+          <div class="row"><div class="cover" style="background:linear-gradient(150deg,#7a3f9d,#1a0f24)">К</div><div class="meta"><b>Космос</b><small>Vektor</small></div></div>
+          <div class="row"><div class="cover" style="background:linear-gradient(150deg,#2f8f5b,#0b1d13)">F</div><div class="meta"><b>Ferry Lights</b><small>Hollow Coast</small></div></div>
+          <div class="row"><div class="cover" style="background:linear-gradient(150deg,#2b8f8a,#08201f)">D</div><div class="meta"><b>Dobra noc</b><small>Zuzanna Kres</small></div></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ------------------------------------------------------------- player -->
+  <div class="player">
+    <div class="np">
+      <div class="cover" style="background:linear-gradient(150deg,#8f6a2b,#1f1608)">S</div>
+      <div><b>Static Bloom</b><small>Kite Season</small></div>
+      <span class="heart">♥</span>
+    </div>
+
+    <div class="transport">
+      <div class="controls">
+        <span class="on"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h5l9 10h3"/><path d="M17 4l3 3-3 3"/></svg></span>
+        <span><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 5v14l-4-7z"/><rect x="8" y="5" width="2.4" height="14"/><path d="M17 5v14l-4-7z"/><rect x="18" y="5" width="2.4" height="14"/></svg></span>
+        <span class="play"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></span>
+        <span><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 5v14l4-7z"/><rect x="13.6" y="5" width="2.4" height="14"/><path d="M7 5v14l4-7z"/><rect x="3.6" y="5" width="2.4" height="14"/></svg></span>
+        <span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 1 2.4 5.7"/><path d="M4 17v-4h4"/></svg></span>
+      </div>
+      <div class="progress"><span>1:42</span><div class="bar"><i></i></div><span>4:08</span></div>
+    </div>
+
+    <div class="extras">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h11M4 12h8M4 17h11"/></svg>
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg>
+      <span class="chip-live">Rustify · to urządzenie</span>
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 8.5a5 5 0 0 1 0 7"/></svg>
+      <div class="vol"><i></i></div>
+    </div>
+  </div>
+</div>
+
+<p class="caption">
+  <b>docs/ui-preview.html</b> — statyczny podgląd tej samej siatki, którą rysuje <b>src/app.rs</b> w egui.
+  Klik w okładkę w prawym panelu otwiera pełnoekranowy widok „Teraz odtwarzane”, a Ctrl+/ pokazuje
+  listę skrótów.
+  Wiersze playlisty można przeciągać (zmiana kolejności — <b>PUT /playlists/{id}/tracks</b>), a menu ⋯
+  ma „Dodaj do playlisty” i „Usuń z playlisty”.
+  Gradient nagłówka liczy <b>src/palette.rs</b> na podstawie okładki.
+  Zielony znacznik <b>Rustify · to urządzenie</b> to wbudowany <b>librespot</b> (<b>src/audio.rs</b>):
+  aplikacja rejestruje się jako urządzenie Spotify Connect i gra dźwięk sama.
+  Zakładka <b>Tekst utworu</b> to pełnoekranowy widok „Teraz odtwarzane” z panelu — mikrofon podmienia
+  okładkę na tekst z <b>LRCLIB</b> (<b>src/lyrics.rs</b>), a aktualna linia jest podświetlona i przewija się
+  razem z muzyką. Dyskografia artysty ma zakładki i sortowanie, biblioteka ma filtr <b>Lokalne</b>
+  (pliki z twoich folderów, <b>src/local.rs</b> + <b>src/local_audio.rs</b>), a bez sieci działa
+  <b>tryb offline</b> z pamięci podręcznej odpowiedzi API (<b>src/cache.rs</b>).
+</p>
+
+<script>
+  const tabs = document.getElementById('tabs');
+  tabs.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-target]');
+    if (!button) return;
+    for (const other of tabs.querySelectorAll('button')) {
+      other.setAttribute('aria-selected', String(other === button));
+    }
+    for (const screen of document.querySelectorAll('[data-screen]')) {
+      screen.classList.toggle('on', screen.dataset.screen === button.dataset.target);
+    }
+  });
+</script>
+</body>
+</html>
