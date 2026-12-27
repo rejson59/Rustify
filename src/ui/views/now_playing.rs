@@ -262,13 +262,23 @@ pub fn show(ui: &mut egui::Ui, data: NowPlayingData<'_>) -> Option<NowPlayingAct
     action
 }
 
+/// What the shared lyrics block needs to draw itself.
+pub struct LyricsView<'a> {
+    pub lyrics: Option<&'a Lyrics>,
+    pub loading: bool,
+    pub error: Option<&'a str>,
+    pub position: f64,
+    pub max_height: f32,
+    /// Extra salt, so both places keep their own scroll position.
+    pub id: &'a str,
+}
+
 /// The scrolling lyrics block: synced lines highlight and seek on click.
-fn lyrics_panel(
-    ui: &mut egui::Ui,
-    data: &NowPlayingData<'_>,
-    action: &mut Option<NowPlayingAction>,
-) {
-    if data.lyrics_loading {
+/// Returns the timestamp (seconds) the user clicked, if any.
+pub fn lyrics_block(ui: &mut egui::Ui, view: LyricsView<'_>) -> Option<f64> {
+    let mut seek = None;
+
+    if view.loading {
         ui.horizontal(|ui| {
             ui.spinner();
             ui.label(
@@ -277,16 +287,16 @@ fn lyrics_panel(
                     .color(theme::TEXT_MUTED),
             );
         });
-        return;
+        return seek;
     }
 
-    if let Some(error) = data.lyrics_error {
+    if let Some(error) = view.error {
         ui.label(RichText::new(error).size(12.5).color(theme::TEXT_MUTED));
-        return;
+        return seek;
     }
 
-    let Some(lyrics) = data.lyrics else {
-        return;
+    let Some(lyrics) = view.lyrics else {
+        return seek;
     };
 
     if lyrics.instrumental {
@@ -295,7 +305,7 @@ fn lyrics_panel(
                 .size(12.5)
                 .color(theme::TEXT_MUTED),
         );
-        return;
+        return seek;
     }
 
     if lyrics.is_empty() {
@@ -304,15 +314,14 @@ fn lyrics_panel(
                 .size(12.5)
                 .color(theme::TEXT_MUTED),
         );
-        return;
+        return seek;
     }
 
-    let current = lyrics.current_line(data.position);
-    let height = (ui.available_height() - 6.0).max(120.0);
+    let current = lyrics.current_line(view.position);
 
     // Follow the music, but only when the highlighted line actually moves:
     // otherwise the user could not scroll around freely.
-    let follow_id = egui::Id::new("rustify-lyrics-follow");
+    let follow_id = egui::Id::new(("rustify-lyrics-follow", view.id));
     let last = ui.ctx().data_mut(|data| {
         let slot = data.get_temp_mut_or(follow_id, usize::MAX);
         let previous = *slot;
@@ -322,8 +331,8 @@ fn lyrics_panel(
     let follow = current.filter(|_| current != Some(last));
 
     egui::ScrollArea::vertical()
-        .id_salt("now-playing-lyrics")
-        .max_height(height)
+        .id_salt(("now-playing-lyrics", view.id))
+        .max_height(view.max_height)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             for (index, line) in lyrics.lines.iter().enumerate() {
@@ -347,7 +356,7 @@ fn lyrics_panel(
                     });
                 if response.clicked() {
                     if let Some(at) = line.at {
-                        *action = Some(NowPlayingAction::Seek(at));
+                        seek = Some(at);
                     }
                 }
                 if is_current && follow == Some(index) {
@@ -363,4 +372,28 @@ fn lyrics_panel(
             .size(10.0)
             .color(theme::TEXT_FAINT),
     );
+
+    seek
+}
+
+/// The right panel's version: draws the block and turns a click into an action.
+fn lyrics_panel(
+    ui: &mut egui::Ui,
+    data: &NowPlayingData<'_>,
+    action: &mut Option<NowPlayingAction>,
+) {
+    let height = (ui.available_height() - 6.0).max(120.0);
+    if let Some(seconds) = lyrics_block(
+        ui,
+        LyricsView {
+            lyrics: data.lyrics,
+            loading: data.lyrics_loading,
+            error: data.lyrics_error,
+            position: data.position,
+            max_height: height,
+            id: "panel",
+        },
+    ) {
+        *action = Some(NowPlayingAction::Seek(seconds));
+    }
 }

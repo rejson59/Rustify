@@ -53,7 +53,7 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 | Szukanie w trakcie pisania | ✅ |
 | Skróty: spacja, ←/→ (±5 s), cmd/ctrl+←/→, cmd/ctrl+F, Esc | ✅ |
 | Okładki z ekstrakcją koloru (paleta jak w Spotify) | ✅ |
-| Tekst utworu w prawym panelu (mikrofon) — synchronizowane linie, klik = skok | ✅ |
+| Tekst utworu w prawym panelu i w pełnoekranowym widoku (mikrofon) — synchronizowane linie, klik = skok | ✅ |
 
 **Funkcje**
 

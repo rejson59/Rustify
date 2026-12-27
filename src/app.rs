@@ -4103,6 +4103,16 @@ impl Rustify {
         let mut like = false;
         let mut seek: Option<u64> = None;
         let mut open_artist = false;
+        let mut toggle_lyrics = false;
+
+        if self.lyrics.visible {
+            self.ensure_lyrics();
+        }
+        let lyrics_visible = self.lyrics.visible;
+        let lyrics = self.lyrics.data.clone();
+        let lyrics_loading = self.lyrics.loading;
+        let lyrics_error = self.lyrics.error.clone();
+        let song_position = position as f64 / 1000.0;
 
         #[allow(deprecated)]
         egui::Area::new(egui::Id::new("rustify-full-player"))
@@ -4135,21 +4145,61 @@ impl Rustify {
                                 {
                                     close = true;
                                 }
+                                let colour = if lyrics_visible {
+                                    theme::GREEN
+                                } else {
+                                    theme::TEXT_MUTED
+                                };
+                                if widgets::icon_button(
+                                    ui,
+                                    Icon::Lyrics,
+                                    30.0,
+                                    colour,
+                                    if lyrics_visible {
+                                        "Ukryj tekst utworu"
+                                    } else {
+                                        "Tekst utworu"
+                                    },
+                                )
+                                .clicked()
+                                {
+                                    toggle_lyrics = true;
+                                }
                             });
                         });
 
                         let art = ((screen.height() - 320.0).max(160.0)).min(screen.width() * 0.55);
                         ui.vertical_centered(|ui| {
-                            let (rect, _) =
-                                ui.allocate_exact_size(egui::vec2(art, art), egui::Sense::hover());
-                            widgets::paint_cover(
-                                ui.painter(),
-                                rect,
-                                track.art().as_deref(),
-                                &track.name,
-                                10.0,
-                                Some(ui),
-                            );
+                            if lyrics_visible {
+                                let height = (screen.height() * 0.42).clamp(140.0, 420.0);
+                                ui.set_max_width(560.0);
+                                if let Some(seconds) = now_playing::lyrics_block(
+                                    ui,
+                                    now_playing::LyricsView {
+                                        lyrics: lyrics.as_ref(),
+                                        loading: lyrics_loading,
+                                        error: lyrics_error.as_deref(),
+                                        position: song_position,
+                                        max_height: height,
+                                        id: "full",
+                                    },
+                                ) {
+                                    seek = Some((seconds.max(0.0) * 1000.0) as u64);
+                                }
+                            } else {
+                                let (rect, _) = ui.allocate_exact_size(
+                                    egui::vec2(art, art),
+                                    egui::Sense::hover(),
+                                );
+                                widgets::paint_cover(
+                                    ui.painter(),
+                                    rect,
+                                    track.art().as_deref(),
+                                    &track.name,
+                                    10.0,
+                                    Some(ui),
+                                );
+                            }
 
                             ui.add_space(20.0);
                             ui.label(
@@ -4238,6 +4288,12 @@ impl Rustify {
 
         if close {
             self.show_full_player = false;
+        }
+        if toggle_lyrics {
+            self.lyrics.visible = !self.lyrics.visible;
+            if self.lyrics.visible {
+                self.ensure_lyrics();
+            }
         }
         if toggle {
             self.toggle_play();
