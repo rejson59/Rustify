@@ -47,6 +47,12 @@ pub enum Icon {
     Spotify,
 }
 
+/// An eased `0..=1` value for a hover state, so hovers fade instead of popping.
+fn hover_t(ui: &Ui, response: &Response, hovered: bool) -> f32 {
+    ui.ctx()
+        .animate_bool_with_time(response.id.with("hover"), hovered, 0.12)
+}
+
 fn at(rect: Rect, x: f32, y: f32) -> Pos2 {
     Pos2::new(
         rect.left() + rect.width() * x,
@@ -619,16 +625,19 @@ pub fn cover(ui: &mut Ui, url: Option<&str>, seed: &str, size: f32, radius: f32)
 
 pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, color: Color32, tooltip: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    let hovered = response.hovered();
-    if hovered {
-        ui.painter()
-            .circle_filled(rect.center(), rect.width() * 0.5, theme::HOVER);
+    let t = hover_t(ui, &response, response.hovered());
+    if t > 0.01 {
+        ui.painter().circle_filled(
+            rect.center(),
+            rect.width() * 0.5,
+            theme::alpha(theme::HOVER, t),
+        );
     }
     paint_icon(
         ui.painter(),
         Rect::from_center_size(rect.center(), Vec2::splat(size * 0.55)),
         icon,
-        if hovered { theme::TEXT } else { color },
+        theme::mix(color, theme::TEXT, t),
     );
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -637,35 +646,34 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, color: Color32, tooltip: 
 
 pub fn transport_button(ui: &mut Ui, icon: Icon, size: f32, color: Color32) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    let hovered = response.hovered();
+    let t = hover_t(ui, &response, response.hovered());
     paint_icon(
         ui.painter(),
         Rect::from_center_size(rect.center(), Vec2::splat(size * 0.62)),
         icon,
-        if hovered { theme::TEXT } else { color },
+        theme::mix(color, theme::TEXT, t),
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// The big green circle with a play/pause glyph.
 pub fn play_fab(ui: &mut Ui, playing: bool, size: f32) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    let hovered = response.hovered();
-    let color = if hovered {
-        theme::GREEN_BRIGHT
-    } else {
-        theme::GREEN
-    };
+    // A little extra room so the hover scale never clips.
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size + 6.0), Sense::click());
+    let t = hover_t(ui, &response, response.hovered());
+    let scale = 1.0 + 0.07 * t;
+    let radius = size * 0.5 * scale;
     let center = rect.center();
+    let color = theme::mix(theme::GREEN, theme::GREEN_BRIGHT, t);
     ui.painter().circle_filled(
-        center + Vec2::new(0.0, 2.0),
-        size * 0.5,
-        Color32::from_black_alpha(90),
+        center + Vec2::new(0.0, 2.0 + 2.0 * t),
+        radius,
+        Color32::from_black_alpha(60 + 50 * t as u8),
     );
-    ui.painter().circle_filled(center, size * 0.5, color);
+    ui.painter().circle_filled(center, radius, color);
     paint_icon(
         ui.painter(),
-        Rect::from_center_size(center, Vec2::splat(size * 0.42)),
+        Rect::from_center_size(center, Vec2::splat(size * 0.42 * scale)),
         if playing { Icon::Pause } else { Icon::Play },
         Color32::BLACK,
     );
@@ -868,15 +876,14 @@ pub fn card(
     let height = art_size + 24.0 + 44.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let hovered = response.hovered();
+    let t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("card-hover"), hovered, 0.14);
 
     ui.painter().rect_filled(
         rect,
         CornerRadius::same(8),
-        if hovered {
-            theme::SURFACE_2
-        } else {
-            theme::SURFACE
-        },
+        theme::mix(theme::SURFACE, theme::SURFACE_2, t),
     );
 
     let art_rect = Rect::from_min_size(rect.min + Vec2::splat(12.0), Vec2::splat(art_size));
@@ -887,24 +894,27 @@ pub fn card(
         Vec2::splat(44.0),
     );
     let mut play = false;
-    if hovered {
+    if t > 0.01 {
+        let slide = Vec2::new(0.0, 8.0 * (1.0 - t));
+        let center = play_rect.center() + slide;
+        let green = theme::alpha(theme::GREEN, t);
         ui.painter().circle_filled(
-            play_rect.center() + Vec2::new(0.0, 2.0),
+            center + Vec2::new(0.0, 2.0),
             play_rect.width() * 0.5,
-            Color32::from_black_alpha(90),
+            Color32::from_black_alpha((90.0 * t) as u8),
         );
         ui.painter()
-            .circle_filled(play_rect.center(), play_rect.width() * 0.5, theme::GREEN);
+            .circle_filled(center, play_rect.width() * 0.5, green);
         paint_icon(
             ui.painter(),
-            Rect::from_center_size(play_rect.center(), Vec2::splat(18.0)),
+            Rect::from_center_size(center, Vec2::splat(18.0)),
             Icon::Play,
-            Color32::BLACK,
+            theme::alpha(Color32::BLACK, t),
         );
-        if response.clicked() {
-            if let Some(position) = response.interact_pointer_pos() {
-                play = play_rect.contains(position);
-            }
+    }
+    if hovered && response.clicked() {
+        if let Some(position) = response.interact_pointer_pos() {
+            play = play_rect.contains(position);
         }
     }
 
@@ -1101,15 +1111,14 @@ pub fn track_table(ui: &mut Ui, tracks: &[Track], table: &TrackTable<'_>) -> Opt
             .map(|id| table.liked.contains(id))
             .unwrap_or(false);
 
-        if hovered || is_current {
+        let row_t = ui
+            .ctx()
+            .animate_bool_with_time(response.id.with("row-hover"), hovered || is_current, 0.10);
+        if row_t > 0.01 {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(4),
-                if is_current {
-                    theme::alpha(theme::TEXT, 0.07)
-                } else {
-                    theme::alpha(theme::TEXT, 0.05)
-                },
+                theme::alpha(theme::TEXT, if is_current { 0.07 } else { 0.05 } * row_t),
             );
         }
 
@@ -1650,15 +1659,14 @@ pub fn library_item(
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 56.0), Sense::click());
     let hovered = response.hovered();
 
-    if selected || hovered {
+    let t = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("row-hover"), selected || hovered, 0.10);
+    if t > 0.01 {
         ui.painter().rect_filled(
             rect,
             CornerRadius::same(6),
-            if selected {
-                theme::alpha(theme::TEXT, 0.1)
-            } else {
-                theme::alpha(theme::TEXT, 0.05)
-            },
+            theme::alpha(theme::TEXT, if selected { 0.1 } else { 0.05 } * t),
         );
     }
 

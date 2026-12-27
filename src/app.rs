@@ -738,14 +738,23 @@ impl Rustify {
             return;
         }
 
-        let (space, left, right, command) = ctx.input(|input| {
+        let (space, left, right, command, up, down) = ctx.input(|input| {
             (
                 input.key_pressed(egui::Key::Space),
                 input.key_pressed(egui::Key::ArrowLeft),
                 input.key_pressed(egui::Key::ArrowRight),
                 input.modifiers.command,
+                input.key_pressed(egui::Key::ArrowUp),
+                input.key_pressed(egui::Key::ArrowDown),
             )
         });
+
+        // Ctrl + ↑ / ↓ — volume, like Spotify.
+        if command && (up || down) {
+            let step = if up { 0.05 } else { -0.05 };
+            let volume = (self.player.volume + step).clamp(0.0, 1.0);
+            self.set_volume(volume);
+        }
 
         if space {
             self.toggle_play();
@@ -2936,28 +2945,52 @@ impl Rustify {
         };
 
         let mut open_album = false;
+        let mut open_artist = false;
+        let mut open_player = false;
         let cover = widgets::cover(ui, track.art().as_deref(), &track.name, 52.0, 4.0);
+        // Spotify opens the full "now playing" view when you click the cover.
         if cover
             .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Pełny widok")
             .clicked()
         {
-            open_album = true;
+            open_player = true;
         }
 
         ui.add_space(2.0);
         ui.vertical(|ui| {
             ui.add_space(8.0);
-            ui.label(
-                RichText::new(&track.name)
-                    .size(12.5)
-                    .strong()
-                    .color(theme::TEXT),
+            let title = ui.add(
+                egui::Label::new(
+                    RichText::new(&track.name)
+                        .size(12.5)
+                        .strong()
+                        .color(theme::TEXT),
+                )
+                .sense(egui::Sense::click()),
             );
-            ui.label(
-                RichText::new(track.artists_line())
-                    .size(11.0)
-                    .color(theme::TEXT_MUTED),
+            if title
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Przejdź do albumu")
+                .clicked()
+            {
+                open_album = true;
+            }
+            let artist = ui.add(
+                egui::Label::new(
+                    RichText::new(track.artists_line())
+                        .size(11.0)
+                        .color(theme::TEXT_MUTED),
+                )
+                .sense(egui::Sense::click()),
             );
+            if artist
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Przejdź do artysty")
+                .clicked()
+            {
+                open_artist = true;
+            }
         });
 
         let liked = track
@@ -2992,9 +3025,17 @@ impl Rustify {
             }
         });
 
+        if open_player {
+            self.show_full_player = true;
+        }
         if open_album {
             if let Some(id) = track.album.as_ref().and_then(|album| album.id.clone()) {
                 self.open_album(id);
+            }
+        }
+        if open_artist {
+            if let Some(id) = track.artists.first().and_then(|artist| artist.id.clone()) {
+                self.open_artist(id);
             }
         }
     }
@@ -3928,9 +3969,16 @@ impl eframe::App for Rustify {
                 )
                 .show(ui, |ui| self.sidebar(ui));
 
-            if self.show_right_panel {
+            // The panel slides in and out instead of popping, like Spotify's.
+            #[allow(deprecated)]
+            let panel_t = ctx.animate_bool_with_time(
+                egui::Id::new("rustify-now-playing-slide"),
+                self.show_right_panel,
+                0.18,
+            );
+            if panel_t > 0.02 {
                 egui::Panel::right("rustify-now-playing")
-                    .exact_size(RIGHT_PANEL_WIDTH)
+                    .exact_size((RIGHT_PANEL_WIDTH * panel_t).max(32.0))
                     .resizable(false)
                     .frame(
                         Frame::new()
@@ -3944,7 +3992,12 @@ impl eframe::App for Rustify {
                             })
                             .inner_margin(Margin::symmetric(12, 10)),
                     )
-                    .show(ui, |ui| self.right_panel(ui));
+                    .show(ui, |ui| {
+                        // While sliding, keep the content out of the way.
+                        if RIGHT_PANEL_WIDTH * panel_t > 170.0 {
+                            self.right_panel(ui);
+                        }
+                    });
             }
 
             egui::CentralPanel::default()

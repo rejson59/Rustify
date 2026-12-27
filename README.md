@@ -85,8 +85,9 @@ te same skróty. Różnica jest w środku: egui + OpenGL zamiast przeglądarki.
 - **Szukanie playlist** — wyniki z `/search` zawierają playlisty (osobny filtr „Playlisty”).
 - **Szukanie w bibliotece** — pole nad listą filtruje playlisty, albumy, artystów i podcasty.
 - **Pomoc ze skrótami** — Ctrl+/ albo F1 (i pozycja w menu awatara) pokazuje listę skrótów.
-- **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność,
-  shuffle, repeat, wybór urządzenia Spotify (Connect), serce.
+- **Pasek odtwarzania** — play/pauza, następny/poprzedni, przewijanie (przeciąganie), głośność
+  (także Ctrl+↑/↓), shuffle, repeat, wybór urządzenia Spotify (Connect), serce; klik w okładkę
+  otwiera pełny widok, klik w tytuł/artystę prowadzi do albumu/artysty.
 - **Dźwięk wychodzi z Rustify** — wbudowany `librespot` rejestruje aplikację jako urządzenie
   Spotify Connect („Rustify”, typ Computer); klik w utwór gra od razu tutaj, bez otwierania
   oficjalnej aplikacji. Głośność, pauza, next i kolejka idą przez Web API do tego urządzenia,
@@ -111,7 +112,8 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 - [x] Zmiana nazwy i opisu playlisty z UI (`PUT /playlists/{id}`)
 - [ ] Teksty piosenek, canvas
 - [ ] Tryb offline (pobieranie utworów na dysk)
-- [ ] Pełne animacje i przesuwane panele (egui rysuje „twardo”)
+- [x] Animacje: płynne hover na wierszach, kafelkach i przyciskach, rosnący FAB, wysuwany
+      prawy panel (egui animuje wartości, więc jest płynnie)
 - [x] Pamiętanie rozmiaru okna i ostatniego widoku
 - [x] Wersje w Releases (`.tar.gz` Linux/macOS, `.zip` Windows — buduje je `release.yml` na tagu)
 
