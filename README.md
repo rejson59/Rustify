@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/rejson59/Rustify/actions/workflows/ci.yml/badge.svg)](https://github.com/rejson59/Rustify/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1db954.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/rejson59/Rustify?color=1db954)](https://github.com/rejson59/Rustify/releases)
+[![Downloads](https://img.shields.io/github/downloads/rejson59/Rustify/total?color=1db954)](https://github.com/rejson59/Rustify/releases)
 ![Rust](https://img.shields.io/badge/rust-1.85%2B-e67e22.svg)
 
 **Spotify, ale napisany w Rust.** Natywny klient Spotify na Windows, Linux i macOS — bez Electrona, bez wbudowanej przeglądarki, jeden mały program, który wygląda i działa jak Spotify.
@@ -108,7 +110,20 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 - [ ] Tryb offline (pobieranie utworów na dysk)
 - [ ] Pełne animacje i przesuwane panele (egui rysuje „twardo”)
 - [x] Pamiętanie rozmiaru okna i ostatniego widoku
-- [ ] Wersje w Releases (instalator Windows, AppImage, `.tar.gz`)
+- [x] Wersje w Releases (`.tar.gz` Linux/macOS, `.zip` Windows — buduje je `release.yml` na tagu)
+
+## Pobieranie
+
+Gotowe binarki leżą w [Releases](https://github.com/rejson59/Rustify/releases):
+
+| System | Plik |
+| --- | --- |
+| Linux x86_64 | `rustify-linux-x86_64.tar.gz` |
+| Windows x86_64 | `rustify-windows-x86_64.zip` |
+| macOS (Apple Silicon) | `rustify-macos-aarch64.tar.gz` |
+
+Tag `v*` uruchamia `.github/workflows/release.yml`: build release na trzech systemach, archiwum
+z `README.md`/`LICENSE`, a potem `gh release create` z automatycznymi notatkami.
 
 ## Szybki start
 
