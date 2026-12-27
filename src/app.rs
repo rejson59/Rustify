@@ -97,7 +97,7 @@ pub struct Rustify {
     lyrics: crate::state::LyricsState,
     /// Local file playback (own engine, separate from librespot).
     #[cfg(feature = "local-playback")]
-    local_audio: Option<crate::local_audio::LocalAudio>,
+    files_audio: Option<crate::local_audio::LocalAudio>,
     /// "Dodaj folder" text in the settings.
     local_folder_input: String,
     /// Live search: query we last asked for, and when the user stopped typing.
@@ -160,7 +160,7 @@ impl Rustify {
             show_full_player: false,
             lyrics: crate::state::LyricsState::default(),
             #[cfg(feature = "local-playback")]
-            local_audio: None,
+            files_audio: None,
             local_folder_input: String::new(),
             search_last_typed: None,
             search_pending: String::new(),
@@ -1076,7 +1076,7 @@ impl Rustify {
             let playing = self.player.is_playing;
             self.player.is_playing = !playing;
             #[cfg(feature = "local-playback")]
-            if let Some(audio) = self.local_audio.as_ref() {
+            if let Some(audio) = self.files_audio.as_ref() {
                 if playing {
                     audio.pause();
                 } else {
@@ -1197,9 +1197,9 @@ impl Rustify {
 
         #[cfg(feature = "local-playback")]
         {
-            if self.local_audio.is_none() {
+            if self.files_audio.is_none() {
                 match crate::local_audio::LocalAudio::start() {
-                    Some(audio) => self.local_audio = Some(audio),
+                    Some(audio) => self.files_audio = Some(audio),
                     None => {
                         self.toast("Brak urządzenia audio dla utworów lokalnych.", true);
                         self.player.is_playing = false;
@@ -1207,7 +1207,7 @@ impl Rustify {
                     }
                 }
             }
-            if let (Some(audio), Some(path)) = (self.local_audio.as_ref(), crate::local::path_of(track))
+            if let (Some(audio), Some(path)) = (self.files_audio.as_ref(), crate::local::path_of(track))
             {
                 audio.set_volume(self.player.volume);
                 audio.load(path, 0.0);
@@ -1230,7 +1230,7 @@ impl Rustify {
             if !self.is_local_track() {
                 return;
             }
-            let Some(audio) = self.local_audio.as_ref() else {
+            let Some(audio) = self.files_audio.as_ref() else {
                 return;
             };
             let status = audio.status();
@@ -1292,7 +1292,7 @@ impl Rustify {
         self.player.set_position(position_ms);
         if self.is_local_track() {
             #[cfg(feature = "local-playback")]
-            if let Some(audio) = self.local_audio.as_ref() {
+            if let Some(audio) = self.files_audio.as_ref() {
                 audio.seek(position_ms as f64 / 1000.0);
             }
             return;
@@ -1335,7 +1335,7 @@ impl Rustify {
         self.config.volume = self.player.volume;
 
         #[cfg(feature = "local-playback")]
-        if let Some(audio) = self.local_audio.as_ref() {
+        if let Some(audio) = self.files_audio.as_ref() {
             audio.set_volume(self.player.volume);
         }
 
