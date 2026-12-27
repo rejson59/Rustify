@@ -219,8 +219,8 @@ impl Picture {
     }
 }
 
-/// Read the tags we care about: ID3v2 for mp3, Vorbis comments for flac.
-/// Everything else falls back to the file name.
+/// Read the tags we care about: ID3v2 for mp3, Vorbis comments for flac and
+/// ogg/opus. Everything else falls back to the file name.
 pub fn read_tags(path: &Path) -> Option<Tags> {
     let extension = path
         .extension()
@@ -231,6 +231,7 @@ pub fn read_tags(path: &Path) -> Option<Tags> {
     let mut tags = match extension.as_str() {
         "mp3" => parse_id3(&data)?,
         "flac" => parse_flac(&data)?,
+        "ogg" | "oga" | "opus" => parse_ogg(&data)?,
         _ => return None,
     };
     if tags.title.is_none() && tags.artist.is_none() && tags.album.is_none() {
@@ -423,6 +424,12 @@ pub fn parse_flac(data: &[u8]) -> Option<Tags> {
 
 /// Vorbis comments: `KEY=value`, UTF-8, all uppercase keys.
 fn read_vorbis_comment(block: &[u8], tags: &mut Tags) {
+    read_comments(block, tags);
+}
+
+/// The comment packet shared by FLAC, Vorbis and Opus: vendor string, count,
+/// then `KEY=value` entries. `METADATA_BLOCK_PICTURE` carries base64 artwork.
+fn read_comments(block: &[u8], tags: &mut Tags) {
     let Some(vendor_len) = read_u32_le(block, 0) else {
         return;
     };
@@ -455,6 +462,11 @@ fn read_vorbis_comment(block: &[u8], tags: &mut Tags) {
             "TITLE" if tags.title.is_none() => tags.title = Some(value.to_string()),
             "ARTIST" if tags.artist.is_none() => tags.artist = Some(value.to_string()),
             "ALBUM" if tags.album.is_none() => tags.album = Some(value.to_string()),
+            "METADATA_BLOCK_PICTURE" if tags.picture.is_none() => {
+                if let Some(picture) = decode_block_picture(value) {
+                    tags.picture = Some(picture);
+                }
+            }
             _ => {}
         }
     }
@@ -473,6 +485,70 @@ fn parse_flac_picture(block: &[u8]) -> Option<Picture> {
     offset += 4;
     let data = block.get(offset..offset + data_len)?;
     build_picture(mime, data)
+}
+
+/// Ogg Vorbis / Opus: walk the pages, collect the first packets and read the
+/// comment packet (`\x03vorbis…` or `OpusTags…`).
+pub fn parse_ogg(data: &[u8]) -> Option<Tags> {
+    let packets = ogg_packets(data)?;
+    let mut tags = Tags::default();
+    let mut found = false;
+
+    for packet in &packets {
+        if let Some(body) = packet.strip_prefix(b"OpusTags".as_slice()) {
+            read_comments(body, &mut tags);
+            found = true;
+        } else if packet.len() > 7 && packet[0] == 3 && &packet[1..7] == b"vorbis" {
+            read_comments(&packet[7..], &mut tags);
+            found = true;
+        }
+    }
+
+    found.then_some(tags)
+}
+
+/// Reassemble the first packets of the first logical stream.
+fn ogg_packets(data: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let mut packets: Vec<Vec<u8>> = Vec::new();
+    let mut current: Vec<u8> = Vec::new();
+    let mut offset = 0;
+    let mut pages = 0;
+
+    while offset + 27 <= data.len() && pages < 16 {
+        if &data[offset..offset + 4] != b"OggS" {
+            return None;
+        }
+        let segments = data[offset + 26] as usize;
+        let table = data.get(offset + 27..offset + 27 + segments)?;
+        let mut body = offset + 27 + segments;
+
+        for length in table {
+            let length = *length as usize;
+            let end = (body + length).min(data.len());
+            current.extend_from_slice(data.get(body..end)?);
+            body = end;
+            // A short segment closes the packet.
+            if length < 255 {
+                packets.push(std::mem::take(&mut current));
+                if packets.len() >= 8 {
+                    return Some(packets);
+                }
+            }
+        }
+        offset = body;
+        pages += 1;
+    }
+
+    (!packets.is_empty()).then_some(packets)
+}
+
+/// `METADATA_BLOCK_PICTURE` is a base64 FLAC `PICTURE` block.
+fn decode_block_picture(value: &str) -> Option<Picture> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(value.trim())
+        .ok()?;
+    parse_flac_picture(&bytes)
 }
 
 fn read_u32_be(data: &[u8], offset: usize) -> Option<u32> {
@@ -712,6 +788,71 @@ mod tests {
         let picture = tags.picture.expect("cover");
         assert_eq!(picture.mime, "image/png");
         assert_eq!(picture.data.len(), 6);
+    }
+
+    fn ogg_page(payload: &[u8]) -> Vec<u8> {
+        let mut page = b"OggS".to_vec();
+        page.extend_from_slice(&[0, 0]); // version + header type
+        page.extend_from_slice(&[0u8; 8]); // granule position
+        page.extend_from_slice(&[0u8; 4]); // serial
+        page.extend_from_slice(&[0u8; 4]); // sequence
+        page.extend_from_slice(&[0u8; 4]); // checksum
+        page.push(1); // one segment
+        page.push(payload.len() as u8);
+        page.extend_from_slice(payload);
+        page
+    }
+
+    #[test]
+    fn reads_opus_comments() {
+        let mut comment = b"OpusTags".to_vec();
+        comment.extend_from_slice(&vorbis_comment(&[
+            ("TITLE", "Miasto"),
+            ("ARTIST", "Beton"),
+            ("ALBUM", "Blok"),
+        ]));
+
+        let mut data = ogg_page(b"OpusHead");
+        data.extend_from_slice(&ogg_page(&comment));
+
+        let tags = parse_ogg(&data).expect("opus tags");
+        assert_eq!(tags.title.as_deref(), Some("Miasto"));
+        assert_eq!(tags.artist.as_deref(), Some("Beton"));
+        assert_eq!(tags.album.as_deref(), Some("Blok"));
+    }
+
+    #[test]
+    fn reads_vorbis_comments_from_ogg() {
+        let mut comment = vec![3u8];
+        comment.extend_from_slice(b"vorbis");
+        comment.extend_from_slice(&vorbis_comment(&[("TITLE", "Noc")]));
+
+        let mut identification = vec![1u8];
+        identification.extend_from_slice(b"vorbis");
+        let mut data = ogg_page(&identification);
+        data.extend_from_slice(&ogg_page(&comment));
+
+        let tags = parse_ogg(&data).expect("vorbis tags");
+        assert_eq!(tags.title.as_deref(), Some("Noc"));
+    }
+
+    #[test]
+    fn decodes_base64_pictures() {
+        use base64::Engine as _;
+        let mime = b"image/jpeg";
+        let mut block = vec![0u8, 0, 0, 3];
+        block.extend_from_slice(&(mime.len() as u32).to_be_bytes());
+        block.extend_from_slice(mime);
+        block.extend_from_slice(&0u32.to_be_bytes());
+        block.extend_from_slice(&[0u8; 16]);
+        let picture = [0xffu8, 0xd8, 0xff, 0xe0];
+        block.extend_from_slice(&(picture.len() as u32).to_be_bytes());
+        block.extend_from_slice(&picture);
+
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&block);
+        let decoded = decode_block_picture(&encoded).expect("picture");
+        assert_eq!(decoded.mime, "image/jpeg");
+        assert_eq!(decoded.data.len(), 4);
     }
 
     #[test]

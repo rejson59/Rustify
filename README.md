@@ -113,8 +113,9 @@ próbkuje 24×24 piksele i wybiera najżwawszy kolor.
 - [x] Dodawanie i usuwanie utworów z playlisty, zmiana kolejności (przeciąganie)
 - [x] Zmiana nazwy, opisu i widoczności playlisty z UI (`PUT /playlists/{id}`)
 - [x] **Utwory lokalne** — własne pliki mp3/flac/ogg/wav z wybranych folderów
-      (Ustawienia → „Foldery lokalne”). Rustify czyta tagi ID3v2 dla mp3 (`APIC` na okładkę) i Vorbis
-      comments dla flac (blok `PICTURE`), a gdy ich nie ma, bierze nazwę pliku („Artysta - Tytuł”);
+      (Ustawienia → „Foldery lokalne”). Rustify czyta tagi ID3v2 dla mp3 (`APIC` na okładkę), Vorbis
+      comments dla flac (blok `PICTURE`) i ogg/opus (`METADATA_BLOCK_PICTURE` w base64), a gdy ich
+      nie ma, bierze nazwę pliku („Artysta - Tytuł”);
       odtwarza je własnym silnikiem (rodio), więc działają bez Premium i bez Spotify — tak jak
       „Local Files” w oryginale
 - [x] Teksty piosenek — panel „Tekst utworu” w prawym górnym rogu „Teraz odtwarzane”. Źródłem jest
