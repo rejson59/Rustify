@@ -284,5 +284,6 @@ pub fn liked_playlist(
         }),
         uri: String::new(),
         snapshot_id: None,
+        public: None,
     }
 }

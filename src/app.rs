@@ -2331,7 +2331,6 @@ impl Rustify {
                     }
                 }
                 LibraryFilter::Local => {
-                    let query = self.library_query.to_lowercase();
                     let tracks: Vec<Track> = self
                         .library
                         .local_tracks
